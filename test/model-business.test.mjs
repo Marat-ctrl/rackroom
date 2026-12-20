@@ -106,3 +106,35 @@ test('the pricing panel renders distinct, escaped product labels and editable te
   }
   assert.match(html,/data-action="modelPricing"/);
 });
+
+test('metered client keys share capacity, stop on outages and expire without duplicate revenue',()=>{
+  const {game,model,act,step}=lab();
+  const args={modelId:1,client:0};
+  assert.ok(act('issueKey',args));
+  assert.equal(act('deploy',{modelId:1,ids:[1]}),null);
+  const start=game.cash;
+  assert.equal(act('issueKey',args),null);
+  assert.ok(act('issueKey',args));
+  assert.equal(start,game.cash);
+  const k=model.keys[0];
+  step(1,false);
+  assert.equal(k.used,0);
+  step(1);
+  assert.equal(k.used,8);
+  assert.equal(model.keyIncome,k.price*8);
+  assert.equal(act('modelPricing',settings('both')),null);
+  run(step,15);
+  assert.equal(k.used,120);
+  assert.ok(Math.abs(game.cash-start-model.earned)<1e-6);
+  assert.ok(Math.abs(model.keyIncome-k.price*120)<1e-6);
+  assert.equal(validateModels(JSON.parse(JSON.stringify(game)),()=>{}),true);
+  assert.ok(act('issueKey',args));
+  step(8);
+  assert.equal(act('issueKey',args),null);
+  assert.equal(model.keys[0].serial,2);
+  assert.equal(act('revokeKey',args),null);
+  step(1);
+  assert.equal(model.keys[0].used,0);
+  model.keys[0].price=1e6;
+  assert.equal(validateModels(game,()=>{}),false);
+});

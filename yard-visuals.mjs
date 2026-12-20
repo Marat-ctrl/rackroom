@@ -283,6 +283,17 @@ function rack(p,unit,rigs,view,modeColor,reserved){
     p.surface('powder',iron,x*.953,1.13,-.41,.054,1.79,.043);
     p.decal('hw-rail',x,1.126,.520,.039,1.783);
   }
+  // Removable side access panels, inset latch and upper cable entry brushes.
+  for(const side of [-1,1]){
+    for(const level of [.672,1.58]){
+      p.surface('powder',0x354046,side*.57,level,0,.009,.883,.967);
+      p.surface('rubber',dark,side*.578,level+.306,0,.01,.073,.152);
+      p.surface('brushed',steel,side*.585,level+.318,0,.009,.023,.121);
+      for(const row of [-1,0,1])p.surface('grille',dark,side*.577,level-.313+row*.046,0,.007,.031,.74);
+    }
+    p.surface('rubber',dark,side*.458,2.185,-.19,.107,.016,.54);
+    for(const offset of [-.031,.031])p.surface('powder',iron,side*.458+offset,2.197,-.19,.038,.012,.512);
+  }
   const rearHinge=hingedParts(p,.477,-.609,unit.rearRightClosed?0:-Math.PI*.78);
   const rearLeft=hingedParts(p,-.477,-.609,unit.rearOpen?Math.PI*.78:0);
   for(const [leaf,sign] of [[rearLeft,1],[rearHinge,-1]]){

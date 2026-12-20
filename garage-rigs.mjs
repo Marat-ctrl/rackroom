@@ -4,7 +4,8 @@ function axialFan(b,x,y,z,diameter,front=false){
   const turn=front?Math.PI/2:0;
   b.disk(black,x,y,z,diameter,.045,diameter,turn);
   b.disk(0x454a4a,x,y+(front?0:.025),z+(front?.026:0),diameter*.84,.03,diameter*.84,turn);
-  for(let vane=0;vane<7;vane++){
+  if(b.rotor)b.rotor(0x182229,x,y+(front?0:.052),z+(front?.052:0),diameter*.85,diameter*.85,diameter*.85,front?0:-Math.PI/2);
+  else for(let vane=0;vane<7;vane++){
     const angle=Math.PI*2*vane/7;
     const dx=Math.cos(angle)*diameter*.226, dy=Math.sin(angle)*diameter*.226;
     if(front)b.surface('plastic',dark,x+dx,y+dy,z+.046,diameter*.28,diameter*.079,.021,0,0,angle+.51);
@@ -116,10 +117,33 @@ function asic(b,x,z,led){
   for(const xOff of [-.082,-.050,.042])
     b.surface('galvanized',steel,x+xOff,mid+.32,z+.511,.018,.02,.028);
 }
+function floorServer(b,x,z,led,inference){
+  const trim=inference?0x53a89a:0x648ecc;
+  b.contact?.(x,z,1.58,1.18);
+  for(const side of [-1,1]){
+    b.surface('rubber',black,x+side*.54,.045,z,.14,.09,.92);
+    b.surface('galvanized',steel,x+side*.69,.52,z,.034,.88,1.01);
+    b.surface('grille',black,x+side*.71,.52,z-.16,.012,.55,.53);
+  }
+  b.surface('powder',frame,x,.515,z,1.36,.87,1);
+  b.surface('powder',black,x,.96,z,1.41,.038,1.02);
+  b.surface('grille',dark,x,.984,z-.09,1.1,.01,.58);
+  for(let i=-1;i<=1;i++)axialFan(b,x+i*.403,.68,z+.494,.372,true);
+  const bays=inference?4:6;
+  for(let i=0;i<bays;i++){
+    const dx=x+1.2*((i+.5)/bays-.5);
+    b.surface('grille',dark,dx,.307,z+.516,1.2/bays-.014,.277,.038);
+    b.surface('powder',steel,dx,.22,z+.544,1.2/bays-.059,.034,.017);
+    b.led(led,dx,.4,z+.538,.038,.017,.009);
+  }
+  for(const side of [-1,1])b.surface('powder',trim,x+side*.655,.51,z+.52,.054,.799,.048);
+}
+
 export function addGarageRig(b,rig,x,z,view,statusColor){
   if(rig.visualKind)rig={...rig,kind:rig.visualKind};
   const led=statusColor(rig,view);
   if(rig.kind==='asic')asic(b,x,z,led);
+  else if(rig.kind==='gpu-server'||rig.kind==='gpu-inference')floorServer(b,x,z,led,rig.kind==='gpu-inference');
   else{
     b.contact?.(x,z,1.90,1.28);
     openGpu(b,rig,x,z,led);

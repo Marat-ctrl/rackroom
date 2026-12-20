@@ -1,3 +1,4 @@
+import {tables,validRound,payoutFor} from './casino-games.mjs';
 import {partsById,partsList} from './parts-catalog.mjs';
 import {shopOrderStatus,shopQuote} from './net-shops.mjs';
 
@@ -37,14 +38,13 @@ export function normalizeWorld(input){
   }
   for(const row of casino.rounds){
     if(!row||!count(row.id,casino.revision)||!count(row.stake,limits.stake)||row.stake<100||
-      ![row.guess,row.result].every(x=>x==='red'||x==='blue')||
-      row.payout!==(row.guess===row.result?Math.floor(row.stake*198/100):0))return bad();
+      !validRound(row))return bad();
   }
   return {
     inbox:inbox.map(({id,title,body,read,cta,page,hour})=>({id,title,body,read,cta,page,hour})),
     observedHour,seen:[...seen],
     casino:{hidden:casino.hidden,balance:casino.balance,revision:casino.revision,day:casino.day,deposited:casino.deposited,staked:casino.staked,
-      net:casino.net,rounds:casino.rounds.map(({id,guess,result,stake,payout})=>({id,guess,result,stake,payout}))},
+      net:casino.net,rounds:casino.rounds.map(({id,guess,result,stake,payout,game})=>({id,guess,result,stake,payout,...(game?{game}:{})}))},
   };
 }
 
@@ -91,18 +91,21 @@ export function worldAction(g,action,args={},hooks={}){
     if(!hooks.returnAvailable?.(amount/100,'Из игрового зала',args.key))return 'Не удалось вернуть сумму на расчётный счёт.';
     c.balance-=amount;
   }else{
-    if(!['red','blue'].includes(args.guess))return 'Выбери цвет.';
+    const id=args.game??'color';
+    if(typeof id!=='string'||!Object.hasOwn(tables,id))return 'Выбери игру.';
+    const game=tables[id];
+    if(typeof args.guess!=='string'||!Object.hasOwn(game.options,args.guess))return 'Выбери исход.';
     if(amount<100||amount>limits.stake||amount>c.balance)return 'Размер ставки: от 1 до 5 $, в пределах остатка.';
     if(clock.staked+amount>limits.play)return 'Лимит ставок на игровой день исчерпан.';
-    const win=Math.floor(amount*198/100);
+    const win=Math.max(...game.results.map(r=>payoutFor(game,r,args.guess,amount)));
     if(c.balance-amount+win>limits.balance)return 'Сначала верни часть остатка на расчётный счёт.';
-    const result=(hooks.draw??Math.random)()<.5?'red':'blue';
-    const payout=result===args.guess?win:0;
+    const result=game.results[Math.floor((hooks.draw??Math.random)()*game.results.length)];
+    const payout=payoutFor(game,result,args.guess,amount);
     c.balance+=payout-amount;
     c.net+=payout-amount;
     hooks.outcome?.((payout-amount)/100,'Игровой зал: раунд',args.key);
     clock.staked+=amount;
-    c.rounds.unshift({id:c.revision,guess:args.guess,result,stake:amount,payout});
+    c.rounds.unshift({id:c.revision,game:id,guess:args.guess,result,stake:amount,payout});
     if(c.rounds.length>12)c.rounds.length=12;
   }
   Object.assign(c,clock);

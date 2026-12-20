@@ -95,7 +95,7 @@ try{
     }
     await c.close();
   }
-
+  
   await writeFile(out+'/evidence.json',JSON.stringify({browser:b.version(),offline:true,captures},null,2));
   console.log(JSON.stringify(captures));
 }finally{await b.close();}

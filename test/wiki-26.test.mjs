@@ -26,7 +26,9 @@ test('each exact catalog ID opens its own entry; special object keys do not open
 });
 
 test('new guides keep original guides and link into actionable panels',()=>{
-  assert.equal(findWikiArticles('').length,13);
+  assert.equal(findWikiArticles('').length,20);
+  for(const [query,id] of [['перестановка','interior'],['api ключи','api-keys'],['подписки прибыль','ai-sales'],['казино','club']])
+    assert.equal(findWikiArticles(query)[0].id,id);
   assert.match(wikiPage({}, {article:'psu-sizing'}),/data-net-action="wikiStore" data-id="psu"/);
   assert.match(wikiPage({}, {article:'read-bench'}),/data-net-page="bench"/);
   assert.match(wikiPage({}, {article:'training-limits'}),/data-net-action="wikiJump" data-id="models"/);

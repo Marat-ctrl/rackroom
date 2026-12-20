@@ -1,3 +1,4 @@
+import {monitorShop} from './monitors.mjs';
 import {mountOS} from './rack-os.mjs';
 import {benchPage} from './bench-ui.mjs';
 import {upgradePreviewPage} from './upgrade-preview-ui.mjs';
@@ -11,13 +12,13 @@ import {shopPage} from './net-shops-ui.mjs';
 import {worldPage} from './net-world-ui.mjs';
 import {paint} from './panel-render.mjs';
 
-const menu={home:'Стартовая',retail:'Розница',used:'Барахолка',wholesale:'Опт',delivery:'Заказы',bank:'Банки',inbox:'Почта',news:'Лента',casino:'Игровой зал',providers:'Провайдеры',wiki:'Справочник',bench:'Стенд',upgrade:'Прогноз'};
+const menu={monitors:'Мониторы',home:'Стартовая',retail:'Розница',used:'Барахолка',wholesale:'Опт',delivery:'Заказы',bank:'Банки',inbox:'Почта',news:'Лента',casino:'Игровой зал',providers:'Провайдеры',wiki:'Справочник',bench:'Стенд',upgrade:'Прогноз'};
 const shops=['retail','used','wholesale','delivery'];
 const escape=str=>String(str).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const nav=(page,name,active)=>'<button type="button" data-net-page="'+page+'" aria-current="'+String(active===page)+'">'+escape(name)+'</button>';
-const marketPages=['retail','used','wholesale'];
+const marketPages=['retail','monitors','used','wholesale'];
 const initialTabs=['delivery','bank','inbox'];
-const notices={shopCheckout:'Заказ оформлен. Срок и статус в «Заказах».',shopReturn:'Деталь возвращена, деньги отправлены на исходный счёт.',
+const notices={displayBuy:'Монитор куплен и установлен дома.',displayEquip:'Монитор заменён.',shopCheckout:'Заказ оформлен. Срок и статус в «Заказах».',shopReturn:'Деталь возвращена, деньги отправлены на исходный счёт.',
   shopCancel:'Остаток заказа отменён.',shopWatch:'Список отслеживания обновлён.',bankOpen:'Счёт открыт.',bankTransfer:'Деньги переведены.',
   bankCredit:'Кредитный лимит открыт. Деньги доступны только для покупок.',bankRepay:'Платёж зачислен.',providerCancel:'Заявка отменена.',providerDisconnect:'Подключение изменено.',worldCasinoPlay:'Раунд завершён.'};
 
@@ -25,6 +26,9 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
   const area=dialog.querySelector('.net-page'), tabBar=dialog.querySelector('.net-tabs'), bar=dialog.querySelector('.net-bookmarks'),
     address=dialog.querySelector('.net-address'), feedback=dialog.querySelector('.net-feedback');
   let visits=['home'], cursor=0, last='', paintedPage='', selection={}, returnFocus=null, lastStore='retail',wiki={query:'',article:null,partId:null,partPage:0},bench={},upgrade={};
+  let selectedTable='color';
+  let pins=[];
+  try{const saved=JSON.parse(localStorage.getItem('rackroom.wiki.pins')||'[]');if(Array.isArray(saved))pins=saved.filter(id=>typeof id==='string')}catch{}
   const bookmarkToggle=dialog.querySelector('[data-net-action=netBookmarks]');
   const page=()=>visits[cursor];
   const storeView=key=>selection[key]??={page:0,compare:[]};
@@ -74,7 +78,7 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
     dialog.querySelector('[data-net-action=netBack]').disabled=cursor===0;
     dialog.querySelector('[data-net-action=netForward]').disabled=cursor===visits.length-1;
     const bookmark=dialog.querySelector('[data-net-action=netBookmark]');
-    bookmark.disabled=key==='home'||(key==='casino'&&hidden);
+    bookmark.disabled=key==='monitors'||key==='home'||(key==='casino'&&hidden);
     bookmark.setAttribute('aria-pressed',String(bookmarks.includes(key)));
     const home=dialog.querySelector('[data-net-action=netHome]');
     home.setAttribute('aria-current',key==='home'?'page':'false');
@@ -95,8 +99,8 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
     if(paintedPage!==key)saveDraft();
     area.dataset.netView=key;
     const local=storeView(key), accounts=bankOptions(g).map(a=>({...a,balanceCents:Math.round(a.balance*100)}));
-    const banner=[...shops,'bench','upgrade'].includes(key)?'':'<div class="net-illustration">'+siteImage(key,{siteBrowser:true})+'</div>';
-    const pageHtml=shops.includes(key)?shopPage(g,key,{...local,accounts,compatibility}):key==='bank'?bankPage(g):key==='providers'?providerPage(g):key==='wiki'?wikiPage(g,wiki):key==='bench'?benchPage(g,bench):key==='upgrade'?upgradePreviewPage(g,upgrade):worldPage(g,key);
+    const banner=[...shops,'casino','monitors','bench','upgrade'].includes(key)?'':'<div class="net-illustration">'+siteImage(key,{siteBrowser:true})+'</div>';
+    const pageHtml=key==='monitors'?monitorShop(g,local):shops.includes(key)?shopPage(g,key,{...local,accounts,compatibility}):key==='bank'?bankPage(g):key==='providers'?providerPage(g):key==='wiki'?wikiPage(g,{...wiki,pins}):key==='bench'?benchPage(g,bench):key==='upgrade'?upgradePreviewPage(g,upgrade):worldPage(g,key,selectedTable);
     const shopNav=market?'<nav class="net-store-nav" aria-label="Виды магазинов">'+marketPages.map(p=>nav(p,menu[p],key)).join('')+'</nav>':'';
     paint(area,shopNav+banner+pageHtml,{keepDraft:paintedPage===key});
     if(paintedPage!==key)restoreDraft(key);
@@ -114,6 +118,13 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
     area.scrollTop=scrollPositions.get(key)??0;
   }
   function route(action,args,form){
+    if(['displayReset','displayMine','displayBudget'].includes(action)){
+      const filters=storeView('monitors');
+      if(action==='displayReset')delete selection.monitors;
+      else if(action==='displayMine')filters.mine=!filters.mine;
+      else filters.budget=!filters.budget;
+      render(true);return;
+    }
     if(action==='benchStart'){
       bench={selectedId:Number(args.rigId),profile:args.profile,length:args.length,reportId:null};
     }
@@ -134,7 +145,12 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
       upgrade={partId:args.partId,store:args.store,workload:args.workload,buildId:args.buildId,slot:args.slot};
       drafts.delete('upgrade');render(true);return;
     }
-    if(['wikiSearch','wikiArticle','wikiIndex','wikiPart','wikiPartPage'].includes(action)){
+    if(['wikiPin','wikiClear','wikiTopic','wikiSearch','wikiArticle','wikiIndex','wikiPart','wikiPartPage'].includes(action)){
+      if(action==='wikiPin'){
+        pins=pins.includes(args.id)?pins.filter(id=>id!==args.id):[...pins,args.id];
+        try{localStorage.setItem('rackroom.wiki.pins',JSON.stringify(pins))}catch{}
+      }
+      if(action==='wikiTopic'||action==='wikiClear')wiki={topic:action==='wikiTopic'?args.id:'',query:''};
       if(action==='wikiSearch')wiki={query:String(args.query??'').slice(0,100),article:null,partId:null,partPage:0};
       if(action==='wikiArticle'){wiki.article=String(args.id??'').slice(0,60);wiki.partId=null;}
       if(action==='wikiPart'){wiki.partId=String(args.id??'').slice(0,85);wiki.article=null;}
@@ -153,7 +169,8 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
       drafts.delete('retail');scrollPositions.set('retail',0);navigate('retail');return;
     }
     if(action==='wikiJump'){
-      if(['shop','workshop','workbench','freeBuild','system','dispatchDesk','models','finance'].includes(args.id)){dialog.close();openGuide?.(args.id);}
+      if(args.id==='freeBuild'){dialog.close();openGuide?.(args.id);return;}
+      if(['shop','workshop','workbench','system','dispatchDesk','models','finance'].includes(args.id)){os.show('control');openGuide?.(args.id);}
       return;
     }
     if(action==='worldSearch'){
@@ -214,6 +231,12 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('button');
     if(!button||button.disabled)return;
+    if(button.dataset.table&&page()==='casino'){
+      selectedTable=button.dataset.table;render(true);
+      const field=area.querySelector('[name=guess]');
+      if(field)field.selectedIndex=0;
+      return;
+    }
     if(button.dataset.netPage){event.preventDefault();
       if(button.dataset.netRead)act('worldRead',{id:button.dataset.netRead});
       navigate(button.dataset.netPage);return;}
@@ -226,6 +249,8 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
     route(action,Object.fromEntries(new FormData(event.target)),event.target);
   });
   dialog.addEventListener('change',event=>{
+    const field=event.target.dataset.displayFilter;
+    if(['size','hz','panel','px'].includes(field)){storeView('monitors')[field]=event.target.value;render(true);return}
     if(event.target.matches('select[name=account]')&&shops.includes(page()))storeView(page()).account=event.target.value;
   });
   dialog.addEventListener('close',()=>{feedback.textContent='';returnFocus?.focus();returnFocus=null;update();});

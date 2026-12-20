@@ -1,3 +1,4 @@
+import {credits} from './admin.mjs';
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const localImage=source=>typeof source==='string'&&/^data:image\/(?:jpeg|webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(source);
 const image=(source,cls)=>localImage(source)?'<img class="'+cls+'" src="'+source+'" alt="">':'';
@@ -56,9 +57,15 @@ function settings(view){
     '<div class="front-settings"><label class="front-setting"><span><strong>Оформление</strong></span><select data-front-setting="theme">'+
     options.map(([key,title])=>'<option value="'+key+'"'+((view.theme??'system')===key?' selected':'')+'>'+title+'</option>').join('')+
     '</select></label>'+
+    '<label class="front-setting"><strong>Чувствительность обзора</strong><select data-front-setting="sensitivity">'+
+    [[.6,'Низкая'],[1,'Обычная'],[1.5,'Высокая']].map(([v,l])=>'<option value="'+v+'"'+(v===(view.sensitivity??1)?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    toggle('instant','Быстрая посадка','Сразу перейти к экрану без движения камеры.',view.instant)+
+    toggle('compact','Компактный интерфейс','Скрыть подсказки камеры и сократить панель слоёв.',view.compact)+
     toggle('eco','Эко','Отключает размытие и снижает нагрузку 3D.',view.eco)+
     toggle('glass','Стекло','Полупрозрачные панели навигации.',view.glass!==false)+
     toggle('sound','Звук','Звуки компьютера и уведомлений.',view.sound!==false)+
+    '<label class="front-setting volume-setting"><span><strong>Громкость игры</strong><small>Вентиляторы и звуковые эффекты</small></span>'+
+    '<input type="range" min="0" max="100" step="1" data-volume aria-label="Громкость игры" value="'+(view.volume??100)+'"><output>'+(view.volume??100)+'%</output></label>'+
     toggle('tips','Подсказки','Показывать следующий шаг на площадке.',view.tips!==false)+'</div>');
 }
 function scenarios(view){
@@ -70,7 +77,7 @@ function scenarios(view){
 function pause(view){
   return frame('Пауза',view.save?'Текущее время остановлено.':'Игровое время остановлено.',
     '<div class="front-pause-actions">'+action('resume','Вернуться в игру',{primary:true,arrow:true})+
-    action('settings','Настройки')+action('menu','Главное меню')+'</div>',{back:false});
+    action('settings','Настройки')+(view.adminAllowed?action('admin','Админ-панель'):'')+action('menu','Главное меню')+'</div>',{back:false});
 }
 function error(view){
   return frame('Не удалось запустить игру',view.error||'Rackroom не смог открыть сцену. Сохранение не было заменено.',
@@ -90,6 +97,12 @@ export function frontScreen(view={}){
     case 'error':return error(view);
     case 'settings':return settings(view);
     case 'scenarios':return scenarios(view);
+    case 'admin':return frame('Админ-панель','Основная игра · изменения сохраняются.',
+      '<div class="admin-box"><strong>Касса · '+Math.floor(view.cash).toLocaleString('ru-RU')+' $</strong>'+
+      (view.pending?'<p>Добавить '+escape(view.pending)+' $ в текущую игру?</p>'+row(action('adminConfirm','Добавить',{primary:true})+action('admin','Отмена')):
+      row(credits.map(n=>action('adminAsk','+ '+n.toLocaleString('ru-RU')+' $',{key:n})).join(''))+
+      row(action('adminStop','Остановить майнинг')+action('export','Скачать JSON')))+
+      '<p role="status">'+escape(view.result)+'</p></div>');
     case 'pause':return pause(view);
     case 'confirm':return confirm(view);
     default:return menu(view);

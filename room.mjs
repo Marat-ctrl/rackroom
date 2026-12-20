@@ -1,9 +1,11 @@
+import {displayFor} from './monitors.mjs';
+import {rotorGeometry} from './hardware-detail.mjs';
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {getDecalMaterial,getHardwareDecalMaterial,hardwareDecalGeometry} from './decals.mjs';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {rackUnits} from './infra.mjs';
-import {placementFor, placementFootprint, SITE_GEOMETRY} from './free-placement.mjs';
+import {placementFor, placementFootprint, furnitureTypes, placementBounds, relocate} from './free-placement.mjs';
 import {getSurface,contactMaterial,makeRoomLighting} from './look.mjs';
 import {addGarageRig} from './garage-rigs.mjs';
 import {moveWalker,walkSpawn,clearWalkPoint,walkDirections,solveFollowCamera,toBoxSpace,fromBoxSpace} from './walk.mjs';
@@ -12,7 +14,7 @@ import {nearbyEquipment,rackWalkHint,rackWalkStatus} from './walkup.mjs';
 import {rackroomNotices} from './hud.mjs';
 import {floorPlanMarkings} from './floor-plan-visuals.mjs';
 import {createInterior,createCeiling} from './interiors.mjs';
-import {createBedroom,createBedroomCeiling,addBedroomComputer,addGpuDelivery,deliveryArea} from './bedroom.mjs';
+import {deskChair,createBedroom,createBedroomCeiling,addBedroomComputer,addGpuDelivery,deliveryArea} from './bedroom.mjs';
 import {liveRoomStatus,nextIncident,rigs as gear,rigSpec,rackAirflow,hallLayout,dispatchStatus,maintenanceOffline} from './sim.mjs';
 import {buildUnit, buildGenerator, drawLinks, ghostParts, heightOf, mountedHeight} from './yard-visuals.mjs';
 import {bufferScale,circuitMarkers,operationMarkers,temperatureField,thermalSections,workingFraction,airflowMarkers,aisleDividerBounds,electricalMarkers} from './plan-layers.mjs';
@@ -23,7 +25,6 @@ const palette = {
   air: 0x80bbca, green: 0x80d6ad, chute: 0x3e555c, wall: 0x657879,
 };
 const modes = { idle: 0x81949a, mine: 0xffc767, rent: 0x7ad4ea, train: 0xc3b3fa, serve: 0x8cdfb7, bench: 0xf1ad64 };
-const bedroomSlots=[[0,-.8]];
 const garageSlots = [[-3.1,-1.7],[0,-1.7],[3.1,-1.7],[-3.1,1.3],[0,1.3],[3.1,1.3]];
 const hallSlots = Array.from({length: 12}, (_, i) => [(i % 4 - 1.5) * 2.45, Math.floor(i / 4) * 2.55 - 3]);
 const wallSlots={ '-1':[-4.82,-4.40], '-2':[4.88,-4.40], '-3':[-4.95,-.86], '-4':[-4.95,1.58] };
@@ -31,7 +32,10 @@ const selectBounds = new THREE.Box3();
 const boxGeo = new THREE.BoxGeometry(1,1,1);
 const skinGeo=new RoundedBoxGeometry(1,1,1,1,.045);
 const decalGeo=new THREE.PlaneGeometry(1,1);
-const diskGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
+const shellGeo=new THREE.SphereGeometry(.5,24,12);
+const rotorGeo=rotorGeometry();
+const rotorMat=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:.54});
+const diskGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
 const stripeGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 6);
 const shadowGeo=new THREE.PlaneGeometry(1,1);
 const tubeVector=new THREE.Vector3(), tubeAxis=new THREE.Vector3(0,1,0), tubeRotation=new THREE.Quaternion(), tubeEuler=new THREE.Euler();
@@ -40,10 +44,10 @@ const lightMat = new THREE.MeshBasicMaterial({ color:0xffffff });
 
 function parts() {
   const batches = new Map(), equipmentDecals=[];
-  let transform=null;
+  let transform=null,casts=false;
   function piece(geo, mat, color, x,y,z,w,h,d, rx=0,ry=0,rz=0) {
-    const key = geo.uuid + mat.uuid;
-    if (!batches.has(key)) batches.set(key,{geo,mat,entries:[]});
+    const key = geo.uuid + mat.uuid + casts;
+    if (!batches.has(key)) batches.set(key,{geo,mat,casts,entries:[]});
     const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz));
     const matrix = new THREE.Matrix4().compose(
       new THREE.Vector3(x,y,z),rotation,new THREE.Vector3(w,h,d)
@@ -52,12 +56,18 @@ function parts() {
     batches.get(key).entries.push([matrix, new THREE.Color(color)]);
   }
   return {
+    furniture(draw){
+      casts=true;
+      try{draw()}finally{casts=false}
+    },
     at(matrix,draw){
       const prior=transform; transform=prior?prior.clone().multiply(matrix):matrix;
       try{draw();}finally{transform=prior;}
     },
     box:(color,...dims)=>piece(boxGeo,baseMat,color,...dims),
     led:(color,...dims)=>piece(boxGeo,lightMat,color,...dims),
+    rotor:(color,...dims)=>piece(rotorGeo,rotorMat,color,...dims),
+    oval:(color,...dims)=>piece(shellGeo,baseMat,color,...dims),
     disk:(color,...dims)=>piece(diskGeo,baseMat,color,...dims),
     pipe:(color,...dims)=>piece(stripeGeo,baseMat,color,...dims),
     surface:(kind,color,...dims)=>piece(boxGeo,getSurface(kind),color,...dims),
@@ -83,12 +93,13 @@ function parts() {
     },
     build(){
       const group = new THREE.Group();
-      for (const {geo,mat,entries} of batches.values()){
+      for (const {geo,mat,entries,casts} of batches.values()){
         const mesh = new THREE.InstancedMesh(geo,mat,entries.length);
         for (let i=0;i<entries.length;i++){
           mesh.setMatrixAt(i,entries[i][0]);
           mesh.setColorAt(i,entries[i][1]);
         }
+        mesh.castShadow=casts&&mat.isMeshStandardMaterial===true&&!mat.transparent;
         mesh.computeBoundingSphere();
         group.add(mesh);
       }
@@ -218,7 +229,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   function roomShadows(layer,cast){
     layer.traverse(mesh=>{
       if(!mesh.isInstancedMesh||!mesh.material.isMeshStandardMaterial||mesh.material.transparent)return;
-      mesh.castShadow=cast;mesh.receiveShadow=true;
+      mesh.castShadow=cast||mesh.castShadow;mesh.receiveShadow=true;
     });
   }
   let rigBySlot=new Map(), unitsBySlot=new Map(), rigsById=new Map(), racksById=new Map(), buildControls={};
@@ -239,7 +250,12 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   placementGhost.add(placementEdges);
   placementGhost.visible=false;
   scene.add(placementGhost);
-  const surfaces={...SITE_GEOMETRY.bedroom.supports,...SITE_GEOMETRY.garage.supports};
+  let surfaces={},layoutItems={},workKey='desk';
+  const workPoint=p=>relocate(p,furnitureTypes[workKey],layoutItems[workKey]);
+  function place(key,draw,b){
+    const t=layoutItems[key],base=furnitureTypes[key];
+    b.furniture(()=>t?b.at(transformAt(t.x,0,t.z,t.yaw,base.x,0,base.z),draw):draw());
+  }
   const orbitLeft=controls.mouseButtons.LEFT;
   const transformAt=(x,y,z,angle,ox=0,oy=0,oz=0)=>new THREE.Matrix4().makeTranslation(x,y,z)
     .multiply(new THREE.Matrix4().makeRotationY(angle)).multiply(new THREE.Matrix4().makeTranslation(-ox,-oy,-oz));
@@ -299,7 +315,9 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   rackBadge.add(badgeFace,badgeStem,badgeDot);rackBadge.scale.setScalar(.68);
   rackBadge.visible=false;scene.add(rackBadge);
   const shadow=parts();
-  shadow.box(0x28373a,0,-0.59,0,150,0.1,150);
+  // The cutaway rests on a matte studio backdrop outside the playable space.
+  shadow.led(0x26373e,0,-0.59,0,150,0.1,150);
+  shadow.contact(0,0,21,19,-.533);
   const footing=shadow.build();
   scene.add(footing);
   const reset=()=>{
@@ -314,6 +332,70 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     controls.update();
     requestDraw(300);
   };
+  let seating=null,chair=null,screenModel=null;
+  function parkChair(){
+    if(!chair)return;
+    chair.visible=bedroom;
+    const pos=workPoint({x:0,z:.48,yaw:0});
+    chair.position.set(pos.x,0,pos.z);chair.rotation.y=pos.yaw;
+  }
+  function returnFromDesk(){
+    if(!seating)return;
+    const saved=seating;
+    seating=null;
+    camera.position.copy(saved.eye);camera.quaternion.copy(saved.rotation);
+    controls.enabled=saved.controls;
+    avatar.group.visible=false;
+    avatar.update(0,0);
+    parkChair();
+    document.body.classList.remove('desk-camera');
+    selected.visible=selected.userData.hasBounds&&!walkActive;
+    if(walkActive)nearbyStamp='';
+    requestDraw(320);
+  }
+  function sitAtDesk(ready){
+    if(stage||contextLost||viewSuspended||camera.aspect<1.17||container.clientWidth<850)return false;
+    if(seating)return true;
+    if(!avatar){avatar=createAvatar();scene.add(avatar.group)}
+    stopKeys();
+    const m=monitor();
+    seating={eye:camera.position.clone(),rotation:camera.quaternion.clone(),controls:controls.enabled,
+      start:performance.now(),screen:new THREE.Vector3(m.x,bedroom?1.151:1.110,m.z),ready};
+    controls.enabled=false;
+    renderer.domElement.blur();
+    document.body.classList.add('desk-camera');
+    requestDraw(1900);
+    return true;
+  }
+  function deskFrame(now){
+    const s=seating,screen=s.screen;
+    const t=graphics.instant?.()||matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-s.start)/1750));
+    const ease=(a,b)=>THREE.MathUtils.smoothstep(t,a,b);
+    const sit=ease(.16,.59),zoom=ease(.52,1);
+    chair.visible=true;
+    const angle=monitor().yaw;
+    const local=(x,y,z)=>new THREE.Vector3(x,y,z).applyAxisAngle(tubeAxis,angle);
+    chair.position.copy(screen).add(local(0,-screen.y,.85+.37*(1-sit)));chair.rotation.y=angle;
+    avatar.group.position.copy(screen).add(local(0,-screen.y,.70+.10*sit));
+    avatar.group.rotation.y=Math.PI+angle;
+    avatar.sit(sit,!bedroom);
+    avatar.group.visible=zoom<.74;
+    selected.visible=proximityMarker.visible=rackBadge.visible=false;
+    const tilt=bedroom?.09:.08,w=bedroom?(screenModel?.w??.654):.656,h=bedroom?(screenModel?.h??.352):.335;
+    const height=Math.min(.91,.935*camera.aspect*h/w);
+    const distance=h/(2*height*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
+    const end=screen.clone().add(local(0,Math.sin(tilt)*distance,Math.cos(tilt)*distance));
+    const side=screen.clone().add(local(1.59,.66,1.58));
+    const focus=screen.clone().add(local(0,-.17,.54));
+    const approach=ease(0,.39);
+    camera.position.lerpVectors(s.eye,side,approach).lerp(end,zoom);
+    camera.lookAt(focus.lerp(screen,zoom));
+    camera.quaternion.slerp(s.rotation,1-approach);
+    document.body.style.setProperty('--desk-w',(height*w/h/camera.aspect*100)+'vw');
+    document.body.style.setProperty('--desk-h',(height*100)+'dvh');
+    if(t<1)requestDraw();
+    else if(s.ready){const ready=s.ready;s.ready=null;ready()}
+  }
   function animate(now){
     frame=0;
     if(contextLost||viewSuspended)return;
@@ -321,13 +403,11 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       frame=requestAnimationFrame(animate);return;
     }
     lastRender=now;
-    if(walkActive)stepWalk(now);
+    if(seating)deskFrame(now);
+    else if(walkActive)stepWalk(now);
     else controls.update();
     if(ceiling)ceiling.visible=insideMode&&Math.abs(camera.position.x)<walkBounds.halfWidth+.06&&Math.abs(camera.position.z)<walkBounds.halfDepth+.06&&camera.position.y<2.8;
-    for(const lamp of localLamps){
-      lamp.visible=Boolean(ceiling?.visible&&!eco);
-      lamp.color.setHex(stage?0xe4f0fd:0xffe0b7);
-    }
+    for(const lamp of localLamps)lamp.visible=!eco;
     try{renderer.render(scene,camera);}catch(error){graphics.onError?.(error);return;}
     graphics.onFrame?.();
     if(!frame&&(now<keepAlive||walkActive&&(heldKeys.size||now<avatarMotionUntil))) frame=requestAnimationFrame(animate);
@@ -423,12 +503,12 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   }
   function monitor(){
     if(stage)return null;
-    return {kind:'monitor',id:'rackos',room:roomIndex,x:bedroom?-.392:1.08,z:bedroom?-.714:-3.382,
-      y:bedroom?.96:.93,height:.38,halfWidth:.35,halfDepth:.052,yaw:0,walkHint:'E · Открыть RackOS'};
+    return workPoint({kind:'monitor',id:'rackos',room:roomIndex,x:bedroom?-.392:1.08,z:bedroom?-.714:-3.382,
+      y:bedroom?1.151-(screenModel?.h??.352)/2-.014:.93,height:(screenModel?.h??.352)+.028,halfWidth:(screenModel?.w??.654)/2+.02,halfDepth:.052,yaw:0,walkHint:'E · Открыть RackOS'});
   }
   function monitorAt(event){
     const m=monitor();
-    if(!m||camera.position.z<m.z)return false;
+    if(!m||toBoxSpace(camera.position.x,camera.position.z,m).z<0)return false;
     setPointerRay(event);
     return !!hitArea(ray.ray,m,nudge);
   }
@@ -437,7 +517,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     const m=walkActive&&monitor();
     if(m){
       const dx=m.x-walker.x,dz=m.z-walker.z,d=Math.hypot(dx,dz);
-      if(d<1.65&&dz<0&&dx*Math.sin(walkYaw)-dz*Math.cos(walkYaw)>.965*d)target=m;
+      if(d<1.65&&toBoxSpace(walker.x,walker.z,m).z>0&&dx*Math.sin(walkYaw)-dz*Math.cos(walkYaw)>.965*d)target=m;
     }
     nearby=target?{...target,access:matchingAccess(target)&&(target.kind!=='rack'||physicalAccess.side===target.side)}:null;
     if(nearby?.kind==='rack'&&walkMode==='third'){
@@ -523,8 +603,8 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   });
   walkCanvas.addEventListener('pointermove',event=>{
     if(!walkActive||walkDrag?.id!==event.pointerId)return;
-    walkYaw+=(event.clientX-walkDrag.x)*.006;
-    walkPitch=THREE.MathUtils.clamp(walkPitch-(event.clientY-walkDrag.y)*.006,-1.23,1.23);
+    walkYaw+=(event.clientX-walkDrag.x)*.006*(graphics.sensitivity?.()??1);
+    walkPitch=THREE.MathUtils.clamp(walkPitch-(event.clientY-walkDrag.y)*.006*(graphics.sensitivity?.()??1),-1.23,1.23);
     walkDrag={...walkDrag,x:event.clientX,y:event.clientY};
     requestDraw();
   });
@@ -546,6 +626,11 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   function size(){
     const w=container.clientWidth,h=container.clientHeight;
     if(!w||!h) return;
+    if(seating&&(w/h<1.17||w<850)){
+      const ready=seating.ready;
+      returnFromDesk();
+      ready?.();
+    }
     camera.aspect=w/h;
     camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(19.5))/Math.min(1,camera.aspect)));
     camera.updateProjectionMatrix();
@@ -603,7 +688,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     setPointerRay(event);
     const free=buildControls.freePlace;
     const desk=bedroom?'desk':stage?null:'bench';
-    const levels=desk?[desk,'floor']:['floor'];
+    const levels=desk&&free.kind!=='furniture'?[desk,'floor']:['floor'];
     for(const support of levels){
       if(free.support&&free.support!=='auto'&&free.support!==support)continue;
       const limits=surfaces[support]??{...walkBounds,x:0,z:0,y:0};
@@ -612,7 +697,8 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       if(distance<0)continue;
       ray.ray.at(distance,freeRayTarget);
       const {x,z}=freeRayTarget;
-      if(Math.abs(x-limits.x)>limits.halfWidth||Math.abs(z-limits.z)>limits.halfDepth)continue;
+      const q=toBoxSpace(x,z,limits);
+      if(Math.abs(q.x)>limits.halfWidth||Math.abs(q.z)>limits.halfDepth)continue;
       return {x,z,y:limits.y,support,surface:support,yaw:free.yaw??0};
     }
     return null;
@@ -631,7 +717,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   }
   function deliveryAt(event){
     if(!deliveryPhase||!buildControls.onDelivery||buildControls.ghost||buildControls.floorEditing||walkActive)return false;
-    const area=deliveryArea(deliveryPhase);
+    const area=workPoint(deliveryArea(deliveryPhase));
     if(!area)return false;
     setPointerRay(event);
     const hit=hitArea(ray.ray,area,nudge);
@@ -642,7 +728,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       const cover=hitArea(ray.ray,placedArea(rig,'rig'),nudge);
       if(cover&&cover.distanceToSquared(camera.position)<distance-1e-5)return false;
     }
-    const caseHit=hitArea(ray.ray,{x:.32,y:.729,z:-.8,yaw:0,halfWidth:.20,halfDepth:.30,height:.59},nudge);
+    const caseHit=hitArea(ray.ray,workPoint({x:.32,y:.729,z:-.8,yaw:0,halfWidth:.20,halfDepth:.30,height:.59}),nudge);
     if(caseHit&&caseHit.distanceToSquared(camera.position)<distance-1e-5)return false;
     return true;
   }
@@ -777,11 +863,17 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     const physical=Array.isArray(system?.units);
     const nextStage=physical?1:(!system&&state.stage>0?1:0);
     const nextBedroom=system?.site==='bedroom';
+    const model=nextBedroom?displayFor(state):null;
+    if(model!==screenModel){screenModel=model;requestDraw()}
     deliveryPhase=nextBedroom?state.usedGpu?.phase:null;
     if(!contextLost)roomLighting.sync(nextBedroom?'bedroom':nextStage?'hall':'garage',eco);
     const nextLayout=physical?hallLayout(state,nextRoom):null;
-    const layout=nextStage+'/'+nextRoom+'/'+nextBedroom+'/'+(nextLayout?.id??'');
+    const roomBounds=placementBounds(state,nextRoom);
+    surfaces=roomBounds.supports;
+    layoutItems=system.furniture??{};workKey=nextBedroom?'desk':'bench';
+    const layout=JSON.stringify(layoutItems)+'/'+nextStage+'/'+nextRoom+'/'+nextBedroom+'/'+(nextLayout?.id??'');
     if(layout!==roomStamp){
+      returnFromDesk();
       const activeView=walkActive?walkMode:null;
       if(activeView)stopWalking();
       if(roomIndex!==nextRoom)physicalAccess=null;
@@ -790,12 +882,26 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       stage=nextStage;
       roomIndex=nextRoom;
       bedroom=nextBedroom;currentLayout=nextLayout;
-      slots=stage?(currentLayout?.slots??hallSlots):bedroom?bedroomSlots:garageSlots;
+      const bedside=relocate({x:-1.38,z:-.76},furnitureTypes.stand,layoutItems.stand);
+      const task=workPoint(bedroom?{x:.68,z:-.91}:{x:.33,z:-2.95});
+      const lamps=bedroom?[[bedside.x,.59,bedside.z,0xffbf79,.49,1.58],[task.x,.90,task.z,0xffdfae,.27,1.1]]:
+        stage?[[-2.2,2.83,-1.7,0xcde6ff,9,6],[2.4,2.83,1.25,0xe2f3ff,8,6]]:
+        [[-2.13,2.58,-3.18,0xffcb89,5,4.2],[2.05,2.58,-3.18,0xffdda1,6,4.2]];
+      lamps.forEach(([x,y,z,tint,power,reach],i)=>{
+        const lamp=localLamps[i];lamp.position.set(x,y,z);lamp.color.setHex(tint);
+        lamp.intensity=power;lamp.distance=reach;
+      });
+      slots=stage?(currentLayout?.slots??hallSlots):bedroom?[[surfaces.desk.x,surfaces.desk.z]]:garageSlots;
       walkBounds={halfWidth:stage?(currentLayout?.width??12)/2-.23:bedroom?3.77:4.76,halfDepth:stage?(currentLayout?.depth??11)/2-.23:bedroom?3.05:3.76};
       removeLayer(scene,walls);
       const hallNumber=state.systems?.slice(0,roomIndex+1).filter(sys=>Array.isArray(sys.units)).length??Math.max(1,roomIndex);
-      walls=bedroom?createBedroom(parts,label):createInterior(stage,hallNumber,slots,{parts,label,layout:currentLayout});
+      walls=bedroom?createBedroom(parts,label,place):createInterior(stage,hallNumber,slots,{parts,label,layout:currentLayout,place,cart:layoutItems.cart});
       scene.add(walls);
+      removeLayer(scene,chair);chair=null;
+      if(!stage){
+        const seat=parts();deskChair(seat);chair=seat.build();roomShadows(chair,true);parkChair();scene.add(chair);
+      }
+      footing.scale.set((walkBounds.halfWidth+.23)/5,1,(walkBounds.halfDepth+.23)/4.5);
       roomShadows(walls,false);
       removeLayer(scene,ceiling);
       ceiling=bedroom?createBedroomCeiling(parts,label):createCeiling(stage,{parts,label,layout:currentLayout});
@@ -861,25 +967,22 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       const area=placedArea(rig,'rig');
       return {...area,id:rig.id,kind:'rig'};
     });
-    walkBlocks=physical?units.map(unit=>({id:unit.id,kind:unit.kind==='rack'?'rack':'obstacle',...placedArea(unit,'unit')})):
-      bedroom?[{x:-2.56,z:.43,halfWidth:.93,halfDepth:1.30,height:1.11},
-        {x:-1.38,z:-.76,halfWidth:.27,halfDepth:.27,height:.74},
-        {name:'desktop-table',x:0,z:-.80,halfWidth:.95,halfDepth:.52,height:1.32},
-        {x:0,z:.54,halfWidth:.32,halfDepth:.32,height:.99},
-        {x:2.75,z:-2.49,halfWidth:.76,halfDepth:.38,height:1.02}]:
-      [...SITE_GEOMETRY.garage.furniture.map(box=>({...box,name:box.supports?'garage-bench':undefined})),...plottedRigs.filter(rig=>!rig.placement).map(rig=>({id:rig.id,kind:'rig',x:rig.point[0],z:rig.point[1],halfWidth:.72,halfDepth:.56,height:rig.kind==='gpu-server'?2.44:1.30}))];
+    walkBlocks=roomBounds.furniture.map(box=>({...box,name:box.supports?(bedroom?'desktop-table':'garage-bench'):undefined}));
+    if(physical)walkBlocks.push(...units.map(unit=>({id:unit.id,kind:unit.kind==='rack'?'rack':'obstacle',...placedArea(unit,'unit')})));
+    if(!bedroom&&!physical)walkBlocks.push(...activeRigs.filter(rig=>!rig.placement).map(rig=>({id:rig.id,kind:'rig',...placedArea(rig,'rig')})));
     walkBlocks.push(...freeObstacles);
     for(const divider of airflow?.baffles??[]){
       const b=aisleDividerBounds(slots,divider);
       if(b)walkBlocks.push({x:b.x,z:b.z,halfWidth:b.width/2,halfDepth:b.depth/2});
     }
+    const deskOccupied=bedroom&&plottedRigs.some(rig=>rig.world.surface==='desk'&&rig.placement);
     accessCandidates=physical?units.filter(unit=>unit.kind==='rack').map(unit=>{
       const area=placedArea(unit,'unit');
       return {...area,id:unit.id,kind:'rack',slot:unit.slot,room:roomIndex,rotation:area.yaw/(Math.PI/2)};
-    }):bedroom&&!plottedRigs.find(rig=>rig.slot===0)?.placement?[{
+    }):bedroom&&!deskOccupied&&!plottedRigs.find(rig=>rig.slot===0)?.placement?[workPoint({
       id:plottedRigs.find(rig=>rig.slot===0)?.id??'home-pc',kind:plottedRigs.some(rig=>rig.slot===0)?'rig':'pc',slot:0,room:roomIndex,x:.32,z:-.8,halfWidth:.20,halfDepth:.28,
       obstacle:'desktop-table'
-    }]:[];
+    })]:[];
     for(const rig of activeRigs){
       if(rig.rack||(!rig.placement&&(bedroom||physical)))continue;
       const area=placedArea(rig,'rig');
@@ -917,10 +1020,10 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     const visualHolds=new Set(leased.map(m=>String(m.rack)));
     const floorPlan=physical?(buildControls.floorPreview??system.floorPlan):null;
     const tag=JSON.stringify([
-      view,deliveryPhase,rearAccess,walkActive,physicalAccess?[physicalAccess.kind,physicalAccess.id,physicalAccess.side]:null,generator?[generator.phase,Math.round((desk?.electrical?.totalKw??0)*2)]:null,view==='infra'&&system.electricalPower?.enabled?[system.electricalPower.racks,desk?.electrical?.source,desk?.electrical?.circuits?.A.failed,desk?.electrical?.circuits?.B.failed,desk?.electrical?.routes.map(r=>[r.rack,r.circuit]),buildControls.selectedUnit]:null,(view==='heat'||view==='airflow')?airflowKey:airflow?.baffles,buildControls.floorEditing,floorPlan,reservations,distances,distantRigs,leased.map(m=>[m.rack,m.u,m.size]),displayedUnits.map(u=>[u.id,u.kind,u.variant,u.slot,u.rotation,u.zone,u.display,u.placement]),
+      view,screenModel?.id,deliveryPhase,rearAccess,walkActive,physicalAccess?[physicalAccess.kind,physicalAccess.id,physicalAccess.side]:null,generator?[generator.phase,Math.round((desk?.electrical?.totalKw??0)*2)]:null,view==='infra'&&system.electricalPower?.enabled?[system.electricalPower.racks,desk?.electrical?.source,desk?.electrical?.circuits?.A.failed,desk?.electrical?.circuits?.B.failed,desk?.electrical?.routes.map(r=>[r.rack,r.circuit]),buildControls.selectedUnit]:null,(view==='heat'||view==='airflow')?airflowKey:airflow?.baffles,buildControls.floorEditing,floorPlan,reservations,distances,distantRigs,leased.map(m=>[m.rack,m.u,m.size]),displayedUnits.map(u=>[u.id,u.kind,u.variant,u.slot,u.rotation,u.zone,u.display,u.placement]),
       plottedRigs.map(r=>[r.id,r.kind,r.slot,r.u,r.rack,r.world,r.visualU,r.visualKind,r.workshopShape,r.driveCount,r.gpuCount,r.mode,r.tripped,r.offline,r.servicing,r.backup,['heat','thermal','load','usage'].includes(view)?Math.round((r.temp??24)/3):0]),
     ]);
-    const activeSelection=buildControls.selectedUnit??selectedId;
+    const activeSelection=(buildControls.selectedUnit??selectedId)+'/'+buildControls.showSelection;
     const redraw=rigStamp!==tag||selected.userData.current!==activeSelection;
     if(rigStamp!==tag){
       rigStamp=tag;
@@ -980,10 +1083,12 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
           for(let offset=-.48;offset<=.49;offset+=.24)b.surface('pbr-tile',0x648395,x,.017,z+offset,1.12,.012,.056,0,Math.PI/8);
         }
       } else if(bedroom){
+        place('desk',()=>{
         addGpuDelivery(b,state.usedGpu?.phase);
         const legacyHome=displayed.find(rig=>rig.slot===0)??displayed.find(rig=>!rig.placement);
         addBedroomComputer(b,legacyHome,view,modeColor,walkActive&&!!physicalAccess,
-          legacyHome?.placement?{peripheralsOnly:true}:undefined);
+          {peripheralsOnly:!!legacyHome?.placement||(!legacyHome&&deskOccupied),monitor:screenModel});
+        },b);
       } else {
         for(const cell of reservations){
           if(!slots[cell])continue;
@@ -1024,8 +1129,12 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
         targetArea(rig.slot,placedArea(rig,'rig'));
       }
     }
-    const shade=JSON.stringify([layout,units.map(u=>[u.kind,u.slot,u.rotation,u.placement]),activeRigs.map(r=>[r.kind,r.slot,r.u,r.placement])]);
-    if(shadowStamp!==shade){shadowStamp=shade;renderer.shadowMap.needsUpdate=!eco;}
+    const shade=JSON.stringify([layout,eco,screenModel?.id,deliveryPhase,units.map(u=>[u.kind,u.slot,u.rotation,u.placement]),activeRigs.map(r=>[r.kind,r.slot,r.u,r.placement])]);
+    if(shadowStamp!==shade){
+      shadowStamp=shade;
+      if(!eco)roomLighting.rebuild(walkBounds.halfWidth*2,walkBounds.halfDepth*2,[walls,hardware,chair]);
+      renderer.shadowMap.needsUpdate=!eco;
+    }
     const current=buildControls.selectedUnit!=null?racksById.get(String(buildControls.selectedUnit)):rigsById.get(String(selectedId));
     let bounds=current?targetBoxes.get(current.slot):null;
     if(bounds&&buildControls.selectedUnit==null&&physical&&Number.isInteger(current.u)){
@@ -1035,7 +1144,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       selectBounds.max.y=Math.min((scenePositions.get(unit)?.y??0)+heightOf(unit),selectBounds.min.y+mountedHeight(current));
       bounds=selectBounds;
     }
-    selected.userData.hasBounds=Boolean(bounds);
+    selected.userData.hasBounds=Boolean(bounds)&&(view!=='normal'||buildControls.showSelection);
     selected.visible=selected.userData.hasBounds&&!walkActive;
     if(bounds){
       const area=targetAreas.get(current.slot);
@@ -1070,6 +1179,13 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       Array.from(racksById.values()).find(u=>u.kind==='rack')??rigsById.values().next().value;
     if(!entity){reset();return;}
     const {x,z,y}=scenePositions.get(entity);
+    if(bedroom&&entity.slot===0&&!entity.placement){
+      controls.minDistance=.52;
+      const eye=workPoint({x:reverse?.88:1.19,z:reverse?-1.84:-.07});
+      controls.target.set(x,1.02,z);
+      camera.position.set(eye.x,reverse?1.54:1.29,eye.z);
+      controls.update();requestDraw();return;
+    }
     const unit=unitsBySlot.get(entity.slot);
     const yaw=scenePositions.get(entity).yaw+(reverse?Math.PI:0);
     const rackView=unit?.kind==='rack';
@@ -1100,7 +1216,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     controls.update();requestDraw();
   }
   function focusDelivery(){
-    const area=deliveryArea(deliveryPhase);
+    const area=workPoint(deliveryArea(deliveryPhase));
     if(!area)return false;
     stopWalking();insideMode=false;rearAccess=null;
     controls.minDistance=1.15;
@@ -1133,8 +1249,8 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     if(paused){stopKeys();cancelAnimationFrame(frame);frame=0;}
     else requestDraw(260);
   }
-  return {update,focus,focusDelivery,inspect,inside,walk,setSuspended,toggleAccess,interactNearby,walkView:()=>walkActive?walkMode:null,reset,dispose(){
-    stopWalking();
+  return {update,focus,focusDelivery,inspect,inside,walk,sitAtDesk,returnFromDesk,setSuspended,toggleAccess,interactNearby,walkView:()=>walkActive?walkMode:null,reset,dispose(){
+    returnFromDesk();removeLayer(scene,chair);stopWalking();
     if(avatar){scene.remove(avatar.group);avatar.dispose();}
     window.removeEventListener('keyup',walkKeyUp);
     observer.disconnect();

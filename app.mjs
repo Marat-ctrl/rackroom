@@ -1,3 +1,5 @@
+import {homePowerPrice} from './sim.mjs';
+import {adminCommand,credits} from './admin.mjs';
 import {syncAchievements} from './achievements.mjs';
 import {achievementsPanel} from './achievements-ui.mjs';
 import {dayContractPanel} from './day-contract-ui.mjs';
@@ -6,7 +8,7 @@ import {paneGroup,rackroomNotices,modelServiceReason} from './hud.mjs';
 import {usedGpuPanel} from './used-gpu-ui.mjs';
 import {usedGpuLocks,usedGpuTesting} from './used-gpu.mjs';
 import {installGameControls,confirmGame} from './game-controls.mjs';
-import {placementFootprint,previewFreePlacement} from './free-placement.mjs';
+import {furnitureTypes,furnitureKeys,placementFootprint,previewFreePlacement} from './free-placement.mjs';
 import {partImage,siteImage} from './art-image.mjs';
 import {workshopBuildSpec,workshopParts} from './workshop.mjs';
 import {garageClientPanel} from './garage-client-ui.mjs';
@@ -84,9 +86,10 @@ let importCandidate=null;
 let workshopView=newWorkshopView(),workshopStorageRig=null,workshopTarget=null;
 let specialSelection={key:'batch',rooms:[],ids:[[],[]]};
 let dayPlan='flexible',dayRigs=new Set(),achievementFilter='all';
+let instant=false,compact=false,sensitivity=1,pending=0,adminResult="";
 let inspectorOpen=true,glass=true,theme='system',highlightedAlert=null,metricsFocus=null;
 let hudIssues=[], hudRooms=new Map();
-let sound=false,tipsForNew=true,welcomeVisible=false;
+let volume=100,sound=false,tipsForNew=true,welcomeVisible=false;
 let front='loading',frontBack='menu',frontStage='Чтение сохранения',frontStages=[],frontError='';
 let activeRun=false,launching=false,frameReady=null,frameFailure=null,retryRun=null,graphicsTimer=null,modalTrigger=null,restoreScreen=null,modalVersion=0;
 let saved={game:null,raw:null,error:null},mainSaved={game:null,raw:null,error:null};
@@ -109,6 +112,7 @@ const focusedHandler=()=>document.querySelector('#front-screen [data-front-actio
 const viewSummary=state=>checkpointDetails(state,state?.challenge?.id?challengeCatalog[state.challenge.id]?.title:state?.scenario?'Старый зал':undefined);
 const tipsActive=()=>g.intro?.tips===true;
 function applyAppearance(){
+  document.body.classList.toggle('compact-ui',compact);
   document.body.classList.toggle('glass',glass);
   document.body.classList.toggle('eco',eco);
   document.documentElement.dataset.theme=theme;
@@ -123,7 +127,7 @@ function paintFront(){
     ...Object.entries(challengeCatalog).map(([id,entry])=>({id,title:entry.title,description:entry.goal??entry.subtitle??entry.description??'Отдельный прогресс и условия.',saved:false}))].map(entry=>({
       ...entry,saved:Boolean(savedMode(entry.id).game)
     })):null;
-  paint(layer,frontScreen({screen:front,save:viewSummary(front==='confirm'?mainSaved.game:front==='pause'&&activeRun?g:saved.game),
+  paint(layer,frontScreen({screen:front,volume,instant,compact,sensitivity,pending,result:adminResult,cash:g?.cash,adminAllowed:activeRun&&!g.scenario&&!g.challenge,save:viewSummary(front==='confirm'?mainSaved.game:front==='pause'&&activeRun?g:saved.game),
     explicitNew:!activeRun||Boolean(mainSaved.raw),stage:frontStage,stages:frontStages,error:frontError,theme,eco,glass,sound,
     tips:activeRun&&frontBack==='pause'?tipsActive():tipsForNew,art:frontArt,scenarioList:scenes}));
 }
@@ -240,6 +244,7 @@ const desktopArt={id:'placement-home-pc',category:'case',family:'desktop',formFa
 const rackArt={id:'placement-rack',category:'case',family:'rack',sizeU:24,u:24,driveBays:16};
 const rigArt={id:'placement-gpu',category:'gpu',family:'duct',lengthMm:268,watts:240};
 function freeTypeLabel(item){
+  if(item.type==='furniture')return furnitureTypes[item.kind].name;
   if(item.type==='unit')return infrastructure[item.kind]?.name??item.kind;
   if(item.id!==undefined&&item.install)return g.workshop?.builds.find(b=>b.id===item.id)?.name??'Сборка';
   return rigs[item.kind]?.name??g.rigs.find(r=>r.id===item.id)?.kind??'Сборка';
@@ -255,7 +260,7 @@ function beginFree(item){
   $('panel').scrollTop=0;render(true);
 }
 function powerHint(){
-  const key=[g.room,g.hour,g.rigs.length,g.systems[g.room].power,g.systems[g.room].units?.length].join('/');
+  const key=[g.room,g.hour,g.systems[g.room].homePower,g.rigs.length,g.systems[g.room].power,g.systems[g.room].units?.length].join('/');
   if(key!==lastPowerKey){
     lastPowerKey=key;
     const load=roomLoad(g);lastPowerHint=!load.up?'Питание выключено; установить можно.':
@@ -290,7 +295,7 @@ function updateFreeHint(){
     'Наведи на пол или рабочую поверхность. R — поворот, Esc — отмена.');
   if(el.textContent!==caption)el.textContent=caption;
   const result=$('free-panel-result');
-  if(result){const note=target?(target.ok?powerHint():target.error):'Выбери положение на 3D-сцене.';if(result.textContent!==note)result.textContent=note;result.dataset.valid=target?String(target.ok):'';}
+  if(result){const note=target?(target.ok?(freePlace.type==='furniture'?'Можно переместить · бесплатно':powerHint()):target.error):'Выбери положение на 3D-сцене.';if(result.textContent!==note)result.textContent=note;result.dataset.valid=target?String(target.ok):'';}
   const place=document.querySelector('[data-action=freeConfirm]');
   if(place)place.disabled=!(freePicked&&target?.ok);
 }
@@ -310,13 +315,23 @@ function confirmFree(){
   const args=placeArgs(freePicked);
   if(freePlace.install)args.id=freePlace.id;
   if(freePlace.type==='unit')args.zone=freePlace.zone??0;
-  const command=freePlace.install?'freeWorkshop':freePlace.id===undefined?'freeBuy':'freeMove';
-  if(!use(command,args,command==='freeMove'?'Оборудование перенесено.':'Оборудование установлено.'))return;
+  const command=freePlace.type==='furniture'?'furnitureMove':freePlace.install?'freeWorkshop':freePlace.id===undefined?'freeBuy':'freeMove';
+  if(!use(command,args,command==='furnitureMove'?'Перестановка сохранена.':command==='freeMove'?'Оборудование перенесено.':'Оборудование установлено.'))return;
+  if(freePlace.type==='rig'){
+    const placed=g.rigs.find(r=>r.id===(command==='freeMove'?freePlace.id:g.nextId-1));
+    if(placed){selectedId=placed.id;slot=placed.slot;}
+  }
   clearFree();render(true);
 }
+function placementList(){
+  const devices=g.rigs.filter(r=>r.room===g.room&&!r.rack&&r.placement);
+  if(!devices.length)return '';
+  return '<div class="placed-list">'+devices.map(r=>button(escaped(rigSpec(g,r).name)+' №'+r.id+' · '+(r.tripped?'Перегрев':modeName[r.mode]),'managePlaced',{key:r.id,cls:selectedId===r.id?'primary':''})).join('')+'</div>';
+}
 function freeDesk(){
-  const context=isHall(g)?'hall':isBedroom(g)?'home':'garage';
-  const products=Object.entries(rigs).filter(([,gear])=>!gear.hall).map(([id,gear])=>
+  const furniture='<section class="rearrange"><h3>Перестановка</h3><div class="actions">'+furnitureKeys(g.systems[g.room]).map(key=>
+    button(furnitureTypes[key].name,'moveFurniture',{key})).join('')+'</div></section>';
+  const products=Object.entries(rigs).map(([id,gear])=>
     '<article class="free-product">'+partImage(gear.rate>15?{...rigArt,id:'placement-'+id,watts:330}:desktopArt)+
     '<div><strong>'+escaped(gear.name)+'</strong><small>'+money(gear.price)+' · '+fixed(gear.kw,2)+' кВт</small>'+
     button('Поставить','freeChooseRig',{key:id})+'</div></article>').join('');
@@ -332,12 +347,16 @@ function freeDesk(){
     row(escaped(b.name),'Собрано на складе',button('Установить','freeWorkshopStart',{key:b.id}))).join('');
   const zone=freePlace?.type==='unit'&&freePlace.id===undefined?'<label>Контур <select id="free-zone">'+[0,1,2].map(n=>
     '<option value="'+n+'"'+(n===(freePlace.zone??0)?' selected':'')+'>'+String.fromCharCode(65+n)+'</option>').join('')+'</select></label>':'';
+  const load=roomLoad(g);
+  const utilities='<div class="power-strip">'+stat('Питание',fixed(load.kw,2)+' / '+fixed(load.feed,2)+' кВт')+
+    stat('Охлаждение',fixed(load.cool,2)+' кВт')+
+    (isBedroom(g)&&(g.systems[g.room].homePower??0)<3?button('Усилить ввод и охлаждение · +1,5 кВт · '+money(homePowerPrice(g)),'homePower'):'')+'</div>';
   return '<div class="section-head"><div><h2>Свободная стройка</h2><p>Пол, стол или верстак, где есть место. Устройства в стойках остаются на своих U.</p></div></div>'+
-    siteImage(context)+(freePlace?'<section class="focus-block"><h3>'+escaped(freeTypeLabel(freePlace))+'</h3><p id="free-panel-result">Выбери положение на 3D-сцене.</p>'+
+    (!freePlace?furniture:'')+(freePlace?.type==='furniture'?'':utilities)+(freePlace?'<section class="focus-block"><h3>'+escaped(freeTypeLabel(freePlace))+'</h3><p id="free-panel-result">Выбери положение на 3D-сцене.</p>'+
       '<div class="actions">'+button('Поворот · R','freeRotate')+button(placeSnap?'Сетка: 25 см':'Без сетки','freeSnap')+
-      button('Установить в точке','freeConfirm',{cls:'primary',disabled:!freePicked||!freeChecked?.ok})+button('Отмена','freeCancel')+zone+'</div></section>':'')+
+      button(freePlace.type==='furniture'?'Поставить здесь':'Установить в точке','freeConfirm',{cls:'primary',disabled:!freePicked||!freeChecked?.ok})+button('Отмена','freeCancel')+zone+'</div></section>':'')+
     (g.freeUndo?.room===g.room?'<div class="actions">'+button('Отменить последний перенос','freeUndo')+'</div>':'')+
-    '<h3>Отдельные компьютеры</h3><div class="free-products">'+products+'</div>'+units+
+    (!freePlace?placementList():'')+'<h3>Фермы и компьютеры</h3><div class="free-products">'+products+'</div>'+units+
     (workshop?'<h3>Сборки со склада</h3><div class="table">'+workshop+'</div>':'')+
     (installed||mounted?'<h3>Установлено</h3><div class="table">'+installed+mounted+'</div>':'')+
     (isHall(g)?'<div class="actions">'+button('К стойкам и площадкам','switch',{key:'build'})+'</div>':'');
@@ -424,12 +443,12 @@ function challenges(){
   return '<div class="actions">'+button('К залу','switch',{key:'system'})+'</div>'+challengePanel(g,bestById,checkpoints);
 }
 try{eco=localStorage.getItem(graphicsKey)==='eco';}catch{}
-try{const settings=JSON.parse(localStorage.getItem(interfaceKey)??'{}');inspectorOpen=settings.inspectorOpen!==false;glass=settings.glass!==false;theme=['light','dark'].includes(settings.theme)?settings.theme:'system';sound=settings.sound===true;tipsForNew=settings.tipsForNew!==false;}catch{}
-function saveInterface(){try{localStorage.setItem(interfaceKey,JSON.stringify({inspectorOpen,glass,theme,sound,tipsForNew}));}catch{}}
+try{const settings=JSON.parse(localStorage.getItem(interfaceKey)??'{}');instant=!!settings.instant;compact=!!settings.compact;sensitivity=[.6,1,1.5].includes(settings.sensitivity)?settings.sensitivity:1;inspectorOpen=settings.inspectorOpen!==false;glass=settings.glass!==false;theme=['light','dark'].includes(settings.theme)?settings.theme:'system';volume=Number.isFinite(settings.volume)?Math.min(100,Math.max(0,settings.volume)):100;sound=settings.sound===true;tipsForNew=settings.tipsForNew!==false;}catch{}
+function saveInterface(){try{localStorage.setItem(interfaceKey,JSON.stringify({volume,instant,compact,sensitivity,inspectorOpen,glass,theme,sound,tipsForNew}));}catch{}}
 function revealInspector(){inspectorOpen=true;}
 function showControls(){
   if(window.rackWeb&&!g.scenario&&!g.challenge&&!front&&!$('internet').open&&!$('dialog').open)
-    internet.open('control',document.querySelector('[data-action=toggleInspector]'));
+    useMonitor(document.querySelector('[data-action=toggleInspector]'),'control');
 }
 function notify(text, error=false){
   clearTimeout(messageTimer);
@@ -511,6 +530,7 @@ function paintScene(){
   const trial=tab==='floorPlan'&&planDraft?previewFloorPlan(g,editArgs()):null;
   const size=freePlace?placementFootprint(freePlace.type,freePlace.kind):null;
   room3d?.update(g,selectedId,view,eco,roomLoad(g).held,{
+    showSelection:inspectorOpen&&!document.body.classList.contains('os-primary'),
     freePlace:freePlace?{active:true,kind:freePlace.type,type:freePlace.kind,id:freePlace.id,yaw:placeYaw,
       width:size?size.halfWidth*2:undefined,depth:size?size.halfDepth*2:undefined,height:size?.height,valid:(freePicked?freeChecked:freePreview)?.ok,grid:placeSnap,preview:previewPoint}:null,
     onDelivery:openDelivery,onFreeHover:hoverFree,onFreeClick:pickFree,floorEditing:tab==='floorPlan',floorPreview:trial&&!trial.error?trial.plan:null,selectedUnit:tab==='shop'&&selectedId?null:yard.selected,ghost:ghostAt(),onUnit:pickUnit,onRig,onTileHover:cell=>{
@@ -522,6 +542,14 @@ function readSlot(i){
   const rig=g.rigs.find(r=>r.room===g.room&&r.slot===i);
   slot=i;selectedId=rig?.id??null;revealInspector();tab='shop';render(true);showControls();
 }
+function useMonitor(trigger,page='desktop'){
+  const show=()=>{
+    if(!front)internet.open(page,trigger);
+    if(!$('internet').open)room3d?.returnFromDesk();
+  };
+  if(g.scenario||g.challenge||!room3d?.sitAtDesk(show))show();
+}
+$('internet').addEventListener('close',()=>room3d?.returnFromDesk());
 function createRenderer(){
   return createRoom($('stage'),(id,cell)=>readSlot(cell),(walking,mode)=>{
     for(const [key,view] of [['walk','first'],['walkThird','third']]){
@@ -533,7 +561,7 @@ function createRenderer(){
     document.querySelector('.camera-note').textContent=walking?'WASD или стрелки: ходьба · Shift: бег · тяни мышью: обзор'+
       (mode==='third'?' · колесо: расстояние':'')+' · Esc: выйти':
       'Тяни, чтобы повернуть · правая кнопка: сдвиг · прокрутка: зум';
-  },{onNearby:nearWork,onMonitor:()=>internet.open("desktop",document.querySelector(".status-rail [data-action=internet]")),onInteract:interactWork,onFrame:()=>frameReady?.(),onLost:lostGraphics,onRestored:restoredGraphics,onError:error=>{
+  },{instant:()=>instant,sensitivity:()=>sensitivity,onNearby:nearWork,onMonitor:()=>useMonitor(document.querySelector(".status-rail [data-action=internet]")),onInteract:interactWork,onFrame:()=>frameReady?.(),onLost:lostGraphics,onRestored:restoredGraphics,onError:error=>{
     if(frameFailure)frameFailure(error);
     else if(activeRun){retryRun={next:g,commit:false,startSpeed:speed};showFront('error',{error:'Ошибка отрисовки. Прогресс не изменён.'});}
   }});
@@ -603,9 +631,9 @@ function rigCard(rig){
     disconnected?button(disconnected==='Нет питания'?'Проверить питание':'К инженерии','switch',{key:'system',cls:'primary'}):
     ['idle','mine'].includes(rig.mode)&&gear.rate>0?button(rig.mode==='mine'?'Остановить майнинг':'Майнить','toggleMining',{cls:'primary'}):
     modular?button('Хранилище','openStorage',{key:rig.id,cls:'primary'}):'';
-  return '<section class="rack-summary rig-overview" id="rig-inspector-'+rig.id+'"><div class="section-head"><div><h2>'+escaped(gear.name)+'</h2><p>Площадка '+padded(rig.slot+1)+
+  return '<section class="rack-summary rig-overview" id="rig-inspector-'+rig.id+'"><div class="section-head"><div><h2>'+escaped(gear.name)+'</h2><p>'+(rig.placement?'Устройство №'+rig.id+' · '+(rig.placement.surface==='floor'?'Пол':'Стол'):'Место '+padded(rig.slot+1))+
     (rig.rack?' · U'+(rig.u+1)+'–'+(rig.u+gear.u):'')+'</p></div><span class="tag '+(rig.tripped||disconnected?'warn':rig.mode!=='idle'?'ok':'')+'">'+mode+'</span></div>'+
-    '<div class="actions">'+primary+(gear.compute||gear.storageGb?button('Проверить сборку','openBench',{key:rig.id}):'')+'</div>'+
+    '<div class="actions">'+primary+(rig.placement&&!rig.rack?button('Передвинуть','freeMoveRig',{key:rig.id}):'')+(gear.compute||gear.storageGb?button('Проверить сборку','openBench',{key:rig.id}):'')+'</div>'+
     (modular?inspectRigParts(rig):'')+'<details class="rack-details"><summary>Характеристики и обслуживание</summary>'+stat('Температура',fixed(rig.temp,1)+' °C')+
     stat('Мощность в работе',fixed(gear.kw*(rig.usedGpuLimited?.68:1),2)+' кВт')+stat('Рабочая загрузка',number(factor*100)+'%')+
     (gear.vram?stat('Видеопамять',gear.vram+' ГБ'):!modular?asicPanel(asicStats(g,gear,prices,factor)):'')+
@@ -638,17 +666,19 @@ function workbench(){
   return '<div class="actions">'+button('К готовым устройствам','switch',{key:'shop'})+button('Хранилище и договоры','switch',{key:'storageDesk'})+'</div>'+workshopPanel(g,workshopView,workbenchSlot());
 }
 function shop(){
+  const placeButton=!g.challenge&&!g.scenario?'<div class="actions">'+button('Разместить оборудование','openFree')+'</div>':'';
   const rig=g.rigs.find(r=>r.id===selectedId&&r.room===g.room);
   if(isHall(g)){
     const rack=currentUnit()?.kind==='rack'?currentUnit():g.systems[g.room].units.find(u=>u.kind==='rack');
     const racks=g.systems[g.room].units.filter(u=>u.kind==='rack');
-    return '<div class="actions">'+button('Каталог и сборка','switch',{key:'workbench'})+'</div>'+(racks.length>1?'<div class="actions">'+racks.map(u=>button('Стойка '+padded(u.slot+1),'selectRack',{key:u.id,cls:rack?.id===u.id?'primary':''})).join('')+'</div>':'')+
+    return placeButton+placementList()+'<div class="actions">'+button('Каталог и сборка','switch',{key:'workbench'})+'</div>'+(racks.length>1?'<div class="actions">'+racks.map(u=>button('Стойка '+padded(u.slot+1),'selectRack',{key:u.id,cls:rack?.id===u.id?'primary':''})).join('')+'</div>':'')+
       (rig?rigCard(rig)+'<details class="rack-details"><summary>Слоты и покупка оборудования</summary>'+rackPanel(g,rack,selectedU,rig.id)+'</details>':rackPanel(g,rack,selectedU))+wallet();
   }
   const bedroom=isBedroom(g);
   return '<div class="actions">'+button('Каталог и сборка','switch',{key:'workbench'})+'</div><div class="section-head"><div><h2>'+(bedroom?'Домашний ПК':'Оборудование')+'</h2><p>'+
-    (bedroom?'Один корпус, одна видеокарта.':'Кликни по месту на плане или выбери номер ниже.')+'</p></div><span class="site-mark">'+
-    roomLoad(g).used+' / '+slotCount(g)+' мест</span></div>'+slots()+
+    (bedroom?'Стол для ПК. Дополнительные фермы можно ставить на пол.':'Кликни по месту на плане или выбери номер ниже.')+'</p></div><span class="site-mark">'+
+    g.rigs.filter(r=>r.room===g.room).length+' устр.</span></div>'+slots()+placementList()+
+    placeButton+
     (bedroom&&!g.scenario&&!g.challenge&&(g.usedGpu||!g.rigs.some(r=>r.room===g.room&&r.slot===0))?usedGpuPanel(g):'')+
     (g.usedGpu&&['ordered','delivered','open'].includes(g.usedGpu.phase)&&bedroom&&!rig?'':rig?rigCard(rig):(starterPanel(g,{tips:tipsActive()})||'<h3>Место '+padded(slot+1)+'</h3><div class="table">'+Object.entries(rigs).filter(([,gear])=>!gear.hall).map(([key,gear])=>
       row(gear.name,gear.vram+' ГБ · '+fixed(gear.kw,2)+' кВт',button('Купить '+money(gear.price),'buy',{key,disabled:g.cash<gear.price}))).join('')+'</div>'))+(bedroom&&tipsActive()?firstRunStats(g):'')+wallet()+
@@ -814,11 +844,13 @@ function render(force=false){
   document.body.classList.toggle('os-primary',osPrimary&&!scenePanel);
   $('inspector').hidden=!inspectorOpen;
   document.querySelector('main').classList.toggle('canvas-only',!inspectorOpen||(osPrimary&&!scenePanel));
+  document.body.classList.toggle('compact-ui',compact);
   document.body.classList.toggle('glass',glass);
   document.body.classList.toggle('eco',eco);
   document.documentElement.dataset.theme=theme;
   $('theme-choice').value=theme;
   const unavailable=!!(g.scenario||g.challenge);
+  $('free-shortcut').hidden=unavailable;
   for(const node of document.querySelectorAll('[data-action=internet]'))node.disabled=unavailable;
   const visibility=document.querySelector('[data-action=toggleInspector]');
   visibility.setAttribute('aria-expanded',String(inspectorOpen));visibility.textContent=inspectorOpen?'Скрыть панель':'Показать панель';
@@ -860,6 +892,7 @@ function render(force=false){
   for(const node of document.querySelectorAll('[data-speed],[data-net-speed]'))node.setAttribute('aria-pressed',String(+(node.dataset.netSpeed??node.dataset.speed)===speed));
   for(const node of document.querySelectorAll('[data-view]'))node.setAttribute('aria-pressed',String(node.dataset.view===view));
   const group=paneGroup(tab), routes=$('business-routes');
+  for(const b of document.querySelectorAll(".control-nav [data-tab]"))b.setAttribute("aria-current",String(b.dataset.tab===tab));
   routes.hidden=group!=='business'||tab==='business';
   paint(routes,salesRoutes.map(([key,title])=>'<button data-tab="'+key+'" aria-pressed="'+(key===tab)+'">'+title+'</button>').join(''));
   for(const node of document.querySelectorAll('.tabs [data-tab]'))node.setAttribute('aria-current',String(node.dataset.tab===group));
@@ -908,7 +941,7 @@ document.addEventListener('click',async e=>{
   if(sound)void audio.unlock();
   if(target.closest('#internet')&&!target.closest('#inspector,.control-nav')&&target.dataset.netSpeed===undefined)return;
   const ds=target.dataset, act=ds.action, key=ds.key, selected=g.rigs.find(r=>r.id===selectedId);
-  if(target.closest('#internet #inspector')&&['unitKind','beginMove','freeChooseRig','freeChooseUnit','freeWorkshopStart','freeMoveRig','freeMoveUnit'].includes(act))$('internet').close();
+  if(target.closest('#internet #inspector')&&['unitKind','beginMove','moveFurniture','freeChooseRig','freeChooseUnit','freeWorkshopStart','freeMoveRig','freeMoveUnit'].includes(act))$('internet').close();
   if(ds.speed!==undefined||ds.netSpeed!==undefined){speed=+(ds.netSpeed??ds.speed);lastTime=performance.now();frameCarry=0;}
   if(ds.view)view=ds.view;
   if(ds.tab){clearFree();revealInspector();metricsFocus=null;tab=ds.tab==='build'&&!isHall(g)?'freeBuild':ds.tab;$('panel').scrollTop=0;}
@@ -956,6 +989,16 @@ document.addEventListener('click',async e=>{
     render(true);return;
   }
   switch(act){
+    case 'openFree':
+      if($('internet').open)$('internet').close();
+      clearFree();revealInspector();tab='freeBuild';$('panel').scrollTop=0;break;
+    case 'homePower':use('homePower',{},'Питание и охлаждение усилены.');break;
+    case 'managePlaced':{
+      const r=g.rigs.find(r=>r.room===g.room&&r.id===Number(key));if(!r)return;
+      clearFree();selectedId=r.id;slot=r.slot;tab='shop';$('panel').scrollTop=0;
+      render(true);showControls();return;
+    }
+    case 'moveFurniture':beginFree({type:'furniture',kind:key,yaw:g.systems[g.room].furniture?.[key]?.yaw??0});return;
     case 'freeChooseRig':beginFree({type:'rig',kind:key});return;
     case 'freeChooseUnit':beginFree({type:'unit',kind:key,zone:0});return;
     case 'freeWorkshopStart':{const build=g.workshop?.builds.find(b=>b.id===Number(key));if(build)beginFree({type:'rig',kind:workshopBuildSpec(build)?.renderKind??'gpu-used',id:build.id,install:true});return;}
@@ -986,7 +1029,7 @@ document.addEventListener('click',async e=>{
       const chosen=g.rigs.find(r=>r.room===g.room);
       if(chosen){selectedId=chosen.id;slot=chosen.slot;}
       render(true);
-      if(window.rackWeb&&!g.scenario&&!g.challenge)internet.open('control',$('instructions'));
+      if(window.rackWeb&&!g.scenario&&!g.challenge)useMonitor($('instructions'),'control');
       const target=!chosen?'buy':!g.marks.mined?'toggleMining':g.marks.sold&&g.cash>=garagePrice?'garage':g.btc>=1e-8?'sellCoins':'swap';
       queueMicrotask(()=>{
         const panel=$('panel'), control=panel.querySelector('[data-action='+target+']');
@@ -994,7 +1037,7 @@ document.addEventListener('click',async e=>{
       });
       return;
     }
-    case 'internet':internet.open(key,target);break;
+    case 'internet':if(key==='desktop')useMonitor(target);else internet.open(key,target);break;
     case 'inspectComponent':internet.open('wiki',target,{partId:key});break;
     case 'openBench':internet.open('bench',target,{rigId:Number(key)});break;
     case 'focus': room3d?.focus(selectedId??yard.selected);break;
@@ -1009,7 +1052,7 @@ document.addEventListener('click',async e=>{
       try{localStorage.setItem(graphicsKey,eco?'eco':'standard');}catch(error){console.warn('Rackroom: настройка графики останется только до закрытия страницы.',error);}
       break;
     case 'openStorage':case 'selectStorage':workshopStorageRig=+key;workshopTarget=null;tab='storageDesk';break;
-    case 'toggleInspector':if(document.body.classList.contains('os-primary')){internet.open('control',target);return}inspectorOpen=!inspectorOpen;saveInterface();break;
+    case 'toggleInspector':if(document.body.classList.contains('os-primary')){useMonitor(target,'control');return}inspectorOpen=!inspectorOpen;saveInterface();break;
     case 'glass':glass=!glass;saveInterface();break;
     case 'switch': clearFree();revealInspector();tab=key;$('panel').scrollTop=0;break;
     case 'buy':{
@@ -1269,6 +1312,10 @@ document.addEventListener('click',async e=>{
       modelKey=model.key;datasetKey=model.quality;training=model.training;
       modelRevisionName=model.name??'';modelId=null;approvedGPUs.clear();break;
     }
+    case 'issueKey':case 'revokeKey':
+      if(act==='issueKey'||await confirmGame('Отозвать ключ? Новая заявка появится после окончания договора.'))
+        use(act,{modelId,client:Number(key)},act==='issueKey'?'Клиент подключён.':'Ключ отозван.');
+      break;
     case 'modelPricing':{
       const mode=$('model-billing-mode');
       if(mode)use(act,{modelId,mode:mode.value,apiPrice:+$('model-api-price').value,
@@ -1357,11 +1404,15 @@ document.addEventListener('input',e=>{
   if(e.target.matches('input[type=search][data-workshop-input]')&&workshopViewChange(workshopView,e.target))render(true);
 });
 document.addEventListener('keydown',e=>{
+  if(document.body.classList.contains('desk-camera')&&!$('internet').open){
+    if(e.code==='Escape')room3d?.returnFromDesk();
+    e.preventDefault();return;
+  }
   if(front){
     if(e.code==='Escape'&&!$('dialog').open){
       e.preventDefault();
       if(front==='pause')void handleFront('resume');
-      else if(['settings','scenarios','confirm'].includes(front))void handleFront('back');
+      else if(['settings','scenarios','confirm','admin'].includes(front))void handleFront('back');
     }
     if(!$('dialog').open&&e.code==='Tab'){
       const items=[...$('front-screen').querySelectorAll('button:not(:disabled),input,select')];
@@ -1417,8 +1468,23 @@ function setEco(enabled){
   try{localStorage.setItem(graphicsKey,eco?'eco':'standard');}catch{}
   applyAppearance();
 }
+$('front-screen').addEventListener('input',event=>{
+  const slider=event.target;
+  if(!slider.matches('[data-volume]'))return;
+  volume=slider.valueAsNumber;
+  slider.nextElementSibling.textContent=volume+'%';
+  audio.setVolume(volume);
+  if(volume>0&&!sound){
+    sound=true;audio.setEnabled(true);void audio.unlock();
+    $('front-screen').querySelector('[data-front-setting=sound]').checked=true;
+  }
+  saveInterface();
+});
 function setFrontOption(el){
   const key=el.dataset.frontSetting;
+  if(key==='instant')instant=el.checked;
+  if(key==='compact')compact=el.checked;
+  if(key==='sensitivity')sensitivity=Number(el.value);
   if(key==='theme'&&['system','dark','light'].includes(el.value))theme=el.value;
   if(key==='eco')setEco(el.checked);
   if(key==='glass')glass=el.checked;
@@ -1441,8 +1507,17 @@ async function handleFront(action,key,target){
       break;
     case 'confirmNew':save();void launchRun(createFreshGame(),{commit:true,startSpeed:1});break;
     case 'export':
-      downloadSave(mainSaved.raw??(activeRun?encode(g):saved.raw),'Rackroom-backup.json');break;
+      downloadSave(front==='admin'?encode(g):mainSaved.raw??(activeRun?encode(g):saved.raw),'Rackroom-backup.json');break;
     case 'import':inputSave();break;
+    case 'admin':case 'adminAsk':case 'adminConfirm':case 'adminStop':
+      if(!activeRun||g.scenario||g.challenge||!['pause','admin'].includes(front))return;
+      adminResult='';
+      if(action==='adminStop'||(action==='adminConfirm'&&pending)){
+        adminResult=adminCommand(g,action==='adminStop'?'stop':pending);
+        save();render(true);
+      }
+      pending=action==='adminAsk'&&credits.includes(+key)?+key:0;
+      showFront('admin',{back:'pause'});break;
     case 'settings':case 'scenarios':showFront(action,{back:front});break;
     case 'back':showFront(frontBack);break;
     case 'resume':if(activeRun){showFront(null);focusGame();}break;
@@ -1463,6 +1538,7 @@ async function handleFront(action,key,target){
     }
   }
 }
+audio.setVolume(volume);
 audio.setEnabled(sound);
 installGameControls();
 setInterval(pump,125);

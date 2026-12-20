@@ -1,3 +1,4 @@
+import {equipDisplay,validDisplays} from './monitors.mjs';
 import {validateAchievements} from './achievements.mjs';
 import {dayContractAction,stepDayContract,validateDayContract,dayContractBusy,dayContractMode,dayContractWorkloads,dayContractIncident} from './day-contract.mjs';
 import {benchAction,benchBusy,benchDraw,tickBench,validateBench} from './bench.mjs';
@@ -84,6 +85,7 @@ export function market(g){
     tariff:.64+.22*(1+Math.sin((g.hour-4)*Math.PI/12))/2
   };
 }
+export const homePowerPrice=g=>180*((g.systems[g.room].homePower??0)+1);
 export function upgradePrice(g,key){return key==='cool'?82*(1+g.systems[g.room].cool):0;}
 const sum=(list,fn)=>list.reduce((n,x)=>n+fn(x),0);
 const own=(dict,k)=>Object.hasOwn(dict,k);
@@ -112,7 +114,7 @@ export function roomLoad(g,room=g.room){
   const sys=g.systems[room], onsite=g.rigs.filter(x=>x.room===room), clients=roomContracts(g,room);
   const hall=isHall(g,room), placed=hall?infrastructureCapacity(g,room):null;
   const source=placed?Array.from(placed.zones??[]).map((z,i)=>({zone:z.zone??i,...z})):
-    [{zone:0,feed:isBedroom(g,room)?1.10:2.55,cool:isBedroom(g,room)?.80:1+sys.cool*2.35,net:1,ups:0}];
+    [{zone:0,feed:isBedroom(g,room)?1.10+(sys.homePower??0)*1.5:2.55,cool:isBedroom(g,room)?.80+(sys.homePower??0)*1.5:1+sys.cool*2.35,net:1,ups:0}];
   if(!source.length)source.push({zone:0,feed:0,cool:0,net:0,ups:0});
   const allZones=new Set([...source.map(z=>z.zone),...onsite.map(r=>rackZone(g,r)),...clients.map(contractZone)]);
   let zones=Array.from(allZones).sort((a,b)=>a-b).map(zone=>{
@@ -433,7 +435,7 @@ function checkLegacyClear(g,room,type,entity){
   const sys=g.systems[room];
   const customRigs=g.rigs.filter(r=>r.room===room&&r.placement&&!r.rack&&!(type==='rig'&&r.id===entity.id));
   const customUnits=(sys.units??[]).filter(u=>u.placement&&!(type==='unit'&&u.id===entity.id));
-  if(!customRigs.length&&!customUnits.length)return null;
+  if(!sys.furniture&&!customRigs.length&&!customUnits.length)return null;
   const {placement:ignored,...anchor}=entity;
   const at=legacyPlacement(g,anchor,room,type);
   if(!at)return null;
@@ -499,6 +501,7 @@ function benchPower(g,rig){
 export function dispatch(g,action,a={}){
   const scenarioLimit=oldHallRestriction(g,action,a)||challengeRestriction(g,action,a);
   if(scenarioLimit)return scenarioLimit;
+  if(action==='displayBuy'||action==='displayEquip')return equipDisplay(g,a.id,action==='displayBuy',(v,label)=>cash(g,v,label));
   if(typeof action==='string'&&action.startsWith('bench'))return benchAction(g,action,a,{
     eligible:rig=>benchEligible(g,rig),power:rig=>benchPower(g,rig),gear:rig=>rigSpec(g,rig),log:(label,amount)=>log(g,label,amount)
   });
@@ -634,7 +637,9 @@ export function dispatch(g,action,a={}){
       if(!Number.isInteger(a.slot)||a.slot<0||a.slot>=slotCount(g,a.room)||g.rigs.some(r=>r.room===a.room&&r.slot===a.slot))return 'Выбери свободное место.';
       const collision=checkLegacyClear(g,a.room,'rig',{...moving,room:a.room,slot:a.slot});
       if(collision)return collision;
-      Object.assign(moving,{room:a.room,slot:a.slot,mode:'idle'});delete moving.placement;
+      Object.assign(moving,{room:a.room,slot:a.slot,mode:'idle'});
+      delete moving.placement;
+      if(g.freeUndo?.type==='rig'&&g.freeUndo.id===moving.id)delete g.freeUndo;
       log(g,'Перенос: '+rigSpec(g,moving).name,0);return null;
     }
     case 'mountExisting':{
@@ -645,6 +650,8 @@ export function dispatch(g,action,a={}){
       const mount=rackMount({...g,rigs:list},{rack:a.rack,u:a.u,size:rigSpec(g,moving).u,gearSizes:gearTable(g)});
       if(mount.error)return mount.error;
       Object.assign(moving,{rack:mount.rack,slot:mount.slot,u:mount.u,room:g.room,mode:'idle'});
+      delete moving.placement;
+      if(g.freeUndo?.type==='rig'&&g.freeUndo.id===moving.id)delete g.freeUndo;
       log(g,'Перенос: '+rigSpec(g,moving).name,0);return null;
     }
     case 'mode':{
@@ -692,6 +699,14 @@ export function dispatch(g,action,a={}){
       g.room=a.room;return null;
     case 'power':
       sys.power=Boolean(a.on);log(g,sys.power?'Питание включено':'Питание отключено',0);return null;
+    case 'homePower':{
+      if(!isBedroom(g)||g.challenge||g.scenario)return 'Улучшение доступно только дома.';
+      const level=sys.homePower??0;
+      if(level>=3)return 'Достигнут предел домашнего ввода.';
+      const price=homePowerPrice(g);
+      if(g.cash<price)return 'Не хватает денег на модернизацию.';
+      sys.homePower=level+1;cash(g,-price,'Питание и охлаждение комнаты');return null;
+    }
     case 'upgrade':{
       if(isBedroom(g))return 'Улучшения охлаждения доступны в гараже.';
       if(hall||a.key!=='cool'||sys.cool>=3)return 'В зале улучшения размещаются в режиме «Стройка».';
@@ -734,6 +749,8 @@ export function dispatch(g,action,a={}){
     case 'deploy':
     case 'stopModel':
     case 'forgetModel':
+    case 'issueKey':
+    case 'revokeKey':
     case 'modelPricing':
       if(!hall&&['train','deploy'].includes(action))return 'Модели доступны в машинном зале.';
       return dispatchModel(g,action,a,{
@@ -1247,6 +1264,7 @@ export function decode(json){
     return g;
   }
   const g=payload?.game;
+  if(!validDisplays(g?.monitors))fail();
   if(payload?.version!==2||!g||!finite(g.cash,-1e9)||!finite(g.openingCash,-1e9)||
     !finite(g.alt)||!finite(g.btc)||!finite(g.hour)||![0,1].includes(g.stage)||
     !Number.isInteger(g.rooms)||g.rooms<1||g.rooms>6||!Number.isInteger(g.room)||g.room<0||g.room>=g.rooms||
@@ -1257,7 +1275,7 @@ export function decode(json){
     !g.marks||!Object.keys(newGame().marks).every(k=>typeof g.marks[k]==='boolean')||
     !g.last||!['income','power','upkeep'].every(k=>finite(g.last[k]))||
     !g.totals||!finite(g.totals.revenue)||!finite(g.totals.costs)||
-    !g.systems.every(s=>s&&typeof s.power==='boolean'&&Number.isInteger(s.cool)&&s.cool>=0&&s.cool<=3&&
+    !g.systems.every(s=>s&&(s.homePower===undefined||(s.site==='bedroom'&&Number.isInteger(s.homePower)&&s.homePower>=0&&s.homePower<=3))&&typeof s.power==='boolean'&&Number.isInteger(s.cool)&&s.cool>=0&&s.cool<=3&&
       (s.backups===undefined||s.backups&&Object.entries(s.backups).every(([k,n])=>['0','1','2'].includes(k)&&finite(n,0,100)))))fail();
   const bedroom=isBedroom(g,0);
   if(g.rooms>roomLimit(g)||(!g.stage&&g.rooms!==(bedroom&&garageUnlocked(g)?2:1))||

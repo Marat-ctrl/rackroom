@@ -10,12 +10,12 @@ function capture(){
   return {marks,builder:{box:shape,led:shape,disk:shape,contact:shape,powder:shape,surface:shape,tube:shape,
     decal:(name)=>marks.push(name),build:()=>group}};
 }
-test('home PC screen and illuminated fans are tied to the live workload',()=>{
+test('home display stays blank until RackOS opens while fans follow workload',()=>{
   const rig={mode:'mine',offline:false,tripped:false};
   for(const [state,present] of [[rig,true],[{...rig,offline:true},false],[{...rig,tripped:true},false],[null,false]]){
     const c=capture();
     addBedroomComputer(c.builder,state,'normal',()=>0x6a9377);
-    assert.equal(c.marks.includes('home-console'),present);
+    assert.ok(!c.marks.some(key=>['home-console','bench-screen','screen-bounce'].includes(key)));
     assert.equal(c.marks.filter(l=>l==='fan-running').length,present?2:0);
   }
 });

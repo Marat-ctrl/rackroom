@@ -30,6 +30,18 @@ await p.click('.os-tool [title=Свернуть]');
 await p.click('.os-dock [data-os=notes]');
 assert.equal(await p.inputValue('.os-tool textarea'),'QA');
 await p.click('.os-tool [title=Закрыть]');
+if(process.env.RACK_DESK_ONLY==='1'){
+  assert.ok(await p.evaluate(()=>document.body.classList.contains('desk-camera')));
+  await p.click('#internet [data-action=openFree]');
+  await p.waitForSelector('[data-action=freeChooseRig][data-key=asic]');
+  await p.click('[data-action=freeChooseRig][data-key=asic]');
+  await p.click('[data-action=freeCancel]');
+  await p.waitForFunction(()=>!document.body.classList.contains('desk-camera'));
+  await p.click('.mast [data-key=desktop]');
+  await p.waitForSelector('.os-grid');
+  await snap('seated-mac');
+  assert.ok(await p.evaluate(()=>document.body.classList.contains('desk-camera')));
+}else{
 for(const id of ['google','youtube']){
 await p.click('.os-dock [data-os='+id+']');
 await p.waitForTimeout(3800);
@@ -60,7 +72,7 @@ assert.ok(played,'YouTube playback did not advance');
 }
 await p.click('[data-web=expand]');
 await p.waitForTimeout(500);
-
+}
 await p.click('.os-dock [data-os=desktop]');
 await p.keyboard.press('Escape');
 await p.waitForTimeout(1600);

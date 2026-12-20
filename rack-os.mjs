@@ -1,4 +1,5 @@
-import {icon,decorate} from './os-icons.mjs';
+import {dockHTML,desktopHTML,paintScene} from './os-desktop.mjs';
+import {decorate} from './os-icons.mjs';
 import {utilities} from './os-tools.mjs';
 import {browserWindow} from './os-browser.mjs';
 import {partsList} from './parts-catalog.mjs';
@@ -16,19 +17,23 @@ export function mountOS(dialog,game,navigate,part,manage){
  dialog.append(root);
  const dock=document.createElement('footer');
  dock.className='os-dock';
- dock.innerHTML='<button data-os="desktop">RackOS</button><button data-os="search">Поиск</button><button data-os="tube">RackTube</button><button data-os="resume">Браузер</button><time></time><button data-net-action="netClose" aria-label="Выйти из RackOS">⏻</button>';
+ dock.innerHTML=dockHTML(apps);
  dialog.append(dock);
  const toolsLayer=document.createElement('div');
  toolsLayer.className='os-tools';
  dialog.append(toolsLayer);
  const tools=utilities(toolsLayer);
  const inspector=document.getElementById('inspector'),home=inspector.parentElement;
- dock.firstElementChild.insertAdjacentHTML('afterend','<button data-os="control">Управление</button><button data-os="notes">Заметки</button><button data-os="calc">±</button>');
  const web=browserWindow(dialog,root);
- dock.querySelector('time').insertAdjacentHTML('beforebegin','<button data-os="google">Google</button><button data-os="youtube">YouTube</button>');
- decorate(dock);decorate(inspector.querySelector('.tabs'));
+ decorate(inspector.querySelector('.tabs'));
  let query='',active='',clip=0;
  function tick(){
+   const clock=document.getElementById('game-clock').textContent;
+   const [day,hour]=clock.split(' · ');
+   const unread=game().net.world.inbox.filter(m=>!m.read).length;
+   for(const badge of dialog.querySelectorAll('.os-unread')){
+     badge.hidden=!unread;badge.textContent=unread>99?'99+':String(unread);
+   }
    if(active==='control'&&root.querySelector('.control-nav')){
      root.querySelector('.control-nav small').textContent=document.getElementById('site-name').textContent+' · '+Math.floor(game().cash).toLocaleString('ru-RU')+' $';
    }
@@ -37,9 +42,12 @@ export function mountOS(dialog,game,navigate,part,manage){
      const stats=[document.getElementById('site-name').textContent,
        rigs.filter(r=>r.mode!=='idle'&&!r.tripped).length+' / '+rigs.length,
        g.last.power.toFixed(2)+' кВт',Math.floor(g.cash).toLocaleString('ru-RU')+' $'];
-     root.querySelectorAll('.os-status b').forEach((el,i)=>el.textContent=stats[i]);
+     root.querySelectorAll('.os-widget b').forEach((el,i)=>el.textContent=stats[i]);
    }
-   dock.querySelector('time').textContent=document.getElementById('game-clock').textContent;
+   dock.querySelector('time').textContent=(hour||'')+'\n'+day;
+   const widget=root.querySelector('.os-widget');
+   if(widget){widget.querySelector('time').textContent=hour||'';widget.querySelector('small').textContent=day+' · Игровое время'}
+
  }
  function results(){
    const list=root.querySelector('.os-results'),q=query.trim().toLowerCase();
@@ -63,12 +71,14 @@ export function mountOS(dialog,game,navigate,part,manage){
      if(dialog.classList.contains('web-open'))show('desktop');
      tools.open(key);return;
    }
+   if((key==='google'||key==='youtube')&&!window.rackWeb){web.open(key,url);return}
    if(root.contains(inspector))home.append(inspector);
    root.classList.toggle('os-control',key==='control');
    const online=key==='google'||key==='youtube';
-   if(online&&!window.rackWeb){web.open(key,url);return}
+   root.classList.toggle('os-home',key==='desktop');
    web.hide();
-   dialog.querySelectorAll('.os-dock [data-os]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.os===key)));
+   const localKey=online||['control','desktop','tube','search','inbox'].includes(key)?key:'resume';
+   dialog.querySelectorAll('.os-dock [data-os]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.os===(localKey))));
    const local=online||key==='control'||['desktop','tube','search'].includes(key);
    active=local?key:'';
    dialog.classList.toggle('os-mode',local);
@@ -86,8 +96,8 @@ export function mountOS(dialog,game,navigate,part,manage){
    if(online){web.open(key,url);return}
    if(!local){if(key!=='resume')navigate(key);return;}
    if(key==='desktop'){
-     const unread=game().net.world.inbox.filter(m=>!m.read).length;
-     root.innerHTML='<div class="os-status"><small>RackMonitor</small><b></b>Активные устройства<b></b>Общая нагрузка<b></b>Касса<b></b><button data-os="bench">Открыть стенд →</button></div><div class="os-welcome"><strong>RackOS</strong><span>Рабочий стол</span></div><div class="os-grid">'+apps.map(([id,name],i)=>'<button data-os="'+id+'"><i style="--h:'+([207,354,174,262,34,152][i%6])+'">'+icon(id)+'</i>'+name+(id==='inbox'&&unread?' ('+unread+')':'')+'</button>').join('')+'</div>';
+     root.innerHTML=desktopHTML(apps);
+     paintScene(root);
      tick();
    }else if(key==='search'){
      root.innerHTML='<div class="os-window"><h2>RackSearch</h2><input type="search" maxlength="80" placeholder="Сайт, модель или артикул" aria-label="Поиск по игре"><a target="_blank" rel="noopener noreferrer">Искать в Google ↗</a><div class="os-results"></div></div>';
@@ -104,6 +114,7 @@ export function mountOS(dialog,game,navigate,part,manage){
    const link=e.target.closest('a');
    if(link&&window.rackWeb){e.preventDefault();show(link.hostname.includes('youtube')?'youtube':'google',link.href);return}
    const b=e.target.closest('button');if(!b)return;
+   if(b.dataset.scene!==undefined)paintScene(root,Number(b.dataset.scene));
    if(b.dataset.os)show(b.dataset.os);
    if(b.dataset.osPart){show('resume');part(b.dataset.osPart)}
    if(b.dataset.clip!==undefined){clip=+b.dataset.clip;show('tube');root.querySelector('video').play().catch(()=>{});}

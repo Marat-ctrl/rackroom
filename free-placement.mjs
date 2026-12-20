@@ -24,21 +24,96 @@ const unitHeights={rack:2.2,feed:1.75,cool:1.57,ups:1.2,net:1.36,
   'feed-high':2.03,'ups-long':1.76,'cool-row':1.96,'cool-liquid':1.96};
 const ventProtrusion={'feed-high':.72,'ups-long':.74,'cool-row':.71,'cool-liquid':.75};
 export function placementFootprint(type,kind,surface='floor'){
+  if(type==='furniture')return furnitureTypes[kind];
   if(type==='unit')return {halfWidth:.60,halfDepth:ventProtrusion[kind]??.69,height:unitHeights[kind]??1.7};
   if(surface!=='floor')return {halfWidth:.21,halfDepth:.31,height:.58};
-  return {halfWidth:.72,halfDepth:.56,height:kind==='gpu-server'?2.44:1.30};
+  return {halfWidth:.72,halfDepth:.56,height:kind==='asic'?1.04:1.30};
 }
 const normalizedYaw=yaw=>((yaw%circle)+circle)%circle;
 const hall=(g,room)=>Array.isArray(g.systems[room]?.units);
+const [bed,stand,desk,chair,dresser]=SITE_GEOMETRY.bedroom.furniture;
+const [bench,shelf]=SITE_GEOMETRY.garage.furniture;
+const furnitureGroup=new Map([[bed,'bed'],[stand,'stand'],[desk,'desk'],[chair,'desk'],[dresser,'dresser'],[bench,'bench'],[shelf,'shelf']]);
+export const furnitureTypes={
+  bed:{...bed,name:'Кровать'},stand:{...stand,name:'Тумба с лампой'},desk:{...desk,height:1.52,name:'Стол с ПК и креслом'},
+  dresser:{...dresser,name:'Комод'},rug:{...box(1.75,1.405,.83,1.12,.04),name:'Ковёр'},
+  bench:{...bench,height:2.08,name:'Верстак с инструментами'},shelf:{...shelf,name:'Стеллаж'},
+  cart:{...box(0,0,.48,.32,1.03),name:'Сервисная тележка'}
+};
+export function furnitureKeys(sys){
+  return sys.site==='bedroom'?['desk','bed','stand','dresser','rug']:Array.isArray(sys.units)?['cart']:['bench','shelf'];
+}
+export function relocate(p,from,to){
+  if(!p||!to)return p;
+  const angle=to.yaw-from.yaw,c=Math.cos(angle),s=Math.sin(angle),x=p.x-from.x,z=p.z-from.z;
+  return {...p,x:to.x+x*c+z*s,z:to.z+z*c-x*s,yaw:normalizedYaw((p.yaw??0)+angle)};
+}
+function furnished(base,layout){
+  if(!layout)return base;
+  const supports={},props={},furniture=[];
+  for(const piece of base.furniture){
+    const kind=furnitureGroup.get(piece);
+    const move=p=>relocate(p,furnitureTypes[kind],layout[kind]);
+    furniture.push(move(piece));
+    if(piece.supports){
+      supports[kind]=move(base.supports[kind]);
+      props[kind]=base.props[kind].map(move);
+    }
+  }
+  if(layout.cart)furniture.push({...furnitureTypes.cart,x:layout.cart.x,z:layout.cart.z,yaw:layout.cart.yaw});
+  return {...base,supports,props,furniture};
+}
+function furnitureTrial(g,room,kind,point,quick){
+  const sys=g.systems[room],base=furnitureTypes[kind],layout={...sys.furniture};
+  if(!furnitureKeys(sys).includes(kind))return fail('Здесь нет такого предмета.');
+  const from=layout[kind]??base;
+  if(point)layout[kind]=point;else delete layout[kind];
+  const to=point??base;
+  const details={placement:{...to,y:0,surface:'floor'},footprint:base};
+  const moved=g.rigs.map(r=>r.room===room&&r.placement?.surface===kind?{...r,placement:relocate(r.placement,from,to)}:r);
+  const trial={...g,systems:g.systems.map((s,i)=>i===room?{...sys,furniture:layout}:s),rigs:moved};
+  const bounds=placementBounds(trial,room),wall=box(0,0,bounds.halfWidth,bounds.halfDepth);
+  const pieces=bounds.furniture,items=roomItems(trial,room),floor=items.filter(i=>i.surface==='floor');
+  const obstacles=[...floor,...hallDividers(g,room),roomApron(bounds)];
+  if(layout.rug&&!inside({...furnitureTypes.rug,...layout.rug},wall))return fail('Ковёр выходит за стены.',details);
+  for(const [i,p] of pieces.entries()){
+    if(!inside(p,wall,.005))return fail('Мебель выходит за стены.',details);
+    // The original bed and nightstand share two centimetres of trim.
+    if(pieces.slice(i+1).some(q=>!(p===bed&&q===stand)&&overlaps(p,q))||obstacles.some(q=>overlaps(p,q,0)))
+      return fail('Здесь мебель, оборудование или проход. Выбери другое место.',details);
+  }
+  if(!quick&&kind!=='rug'){
+    const old=placementBounds(g,room),before=checks(old,[...old.furniture,...floor]),after=checks(bounds,[...pieces,...floor]);
+    for(const item of items){
+      const previous=item.surface===kind?relocate(item,to,from):item;
+      if(canApproach(previous,old,before)&&!canApproach(item,bounds,after))return fail('Оставь проход к оборудованию.',details);
+    }
+    const work=bounds.supports.desk??bounds.supports.bench;
+    if(work&&![-.68,.68,0].some(x=>{const p=relocate({x,z:work.halfDepth+.42},box(0,0,0,0),work);return after(p.x,p.z)}))
+      return fail('Оставь место перед рабочим столом.',details);
+  }
+  return {ok:true,...details,layout,moved};
+}
+export function moveFurniture(g,args,undo){
+  const sys=g.systems[g.room],kind=undo?undo.id:args.kind;
+  const result=undo?furnitureTrial(g,g.room,kind,undo.before,false):previewFreePlacement(g,{...args,room:g.room,type:'furniture',quick:false});
+  if(!result.ok)return result.error;
+  if(undo)delete g.freeUndo;
+  else g.freeUndo={room:g.room,type:'furniture',id:kind,before:sys.furniture?.[kind]??null};
+  sys.furniture=result.layout;
+  for(const r of result.moved)if(r.room===g.room&&r.placement?.surface===kind)g.rigs.find(other=>other.id===r.id).placement=r.placement;
+  return null;
+}
+export const validPose=p=>p&&Object.keys(p).length===3&&[p.x,p.z,p.yaw].every(Number.isFinite)&&p.yaw>=0&&p.yaw<circle;
 export function placementBounds(g,room=g.room){
-  if(g.systems[room]?.site==='bedroom')return SITE_GEOMETRY.bedroom;
-  if(!hall(g,room))return SITE_GEOMETRY.garage;
+  if(g.systems[room]?.site==='bedroom')return furnished(SITE_GEOMETRY.bedroom,g.systems[room].furniture);
+  if(!hall(g,room))return furnished(SITE_GEOMETRY.garage,g.systems[room]?.furniture);
   const layout=hallLayout(g,room);
-  return {halfWidth:layout.width/2-.23,halfDepth:layout.depth/2-.23,supports:{}, furniture:[],props:{}};
+  return furnished({halfWidth:layout.width/2-.23,halfDepth:layout.depth/2-.23,supports:{}, furniture:[],props:{}},g.systems[room].furniture);
 }
 export function legacyPlacement(g,entity,room=entity.room??g.room,type='rig'){
   const yaw=type==='unit'?(entity.rotation??0)*quarter:0;
-  if(type==='rig'&&g.systems[room]?.site==='bedroom'&&entity.slot===0)return {x:.32,z:-.8,y:.73,yaw,surface:'desk'};
+  if(type==='rig'&&g.systems[room]?.site==='bedroom'&&entity.slot===0)return relocate({x:.32,z:-.8,y:.73,yaw,surface:'desk'},desk,g.systems[room].furniture?.desk);
   const point=hall(g,room)?(hallLayout(g,room).slots[entity.slot]??wallSlots[entity.slot]):garageSlots[entity.slot];
   return point?{x:point[0],z:point[1],y:0,yaw,surface:'floor'}:null;
 }
@@ -62,6 +137,7 @@ function overlaps(a,b,clearance=.012){
   return [...axesFor(a),...axesFor(b)].every(axis=>Math.abs(dot(offset,axis))<extent(a,axis)+extent(b,axis)+clearance);
 }
 function inside(a,b,padding=.02){
+  if(b.yaw)return inside(relocate(a,b,{x:0,z:0,yaw:0}),{...b,x:0,z:0,yaw:0},padding);
   return Math.abs(a.x-b.x)+extent(a,[1,0])+padding<=b.halfWidth&&
          Math.abs(a.z-b.z)+extent(a,[0,1])+padding<=b.halfDepth;
 }
@@ -127,12 +203,14 @@ const checks=(bounds,obstacles)=>{
 function canApproach(item,bounds,reachable){
   const surface=item.surface!=='floor'?bounds.supports[item.surface]:undefined;
   const center=surface??item;
-  const [[ux,uz],[vx,vz]]=surface?axes(0):axesFor(item);
-  const approach=[item.kind==='rack'||surface
-    ?[vx,vz,center.halfDepth]
-    :[vx,vz,item.halfDepth]];
-  if(item.kind!=='rack'&&!surface)approach.push([-vx,-vz,item.halfDepth],[ux,uz,item.halfWidth],[-ux,-uz,item.halfWidth]);
-  return approach.some(([x,z,d])=>reachable((surface?item.x:center.x)+x*(d+.39),center.z+z*(d+.39)));
+  const [[ux,uz],[vx,vz]]=surface?axesFor(surface):axesFor(item);
+  if(surface)return [0,-.31,.31].some(offset=>{
+    const d=center.halfDepth+.39-dot([item.x-center.x,item.z-center.z],[vx,vz]);
+    return reachable(item.x+vx*d+ux*offset,item.z+vz*d+uz*offset);
+  });
+  const approach=[[vx,vz,item.halfDepth]];
+  if(item.kind!=='rack')approach.push([-vx,-vz,item.halfDepth],[ux,uz,item.halfWidth],[-ux,-uz,item.halfWidth]);
+  return approach.some(([x,z,d])=>reachable(item.x+x*(d+.39),item.z+z*(d+.39)));
 }
 function pathConflict(candidate,items,bounds,furniture){
   const floor=items.filter(o=>o.surface==='floor');
@@ -155,7 +233,7 @@ function pathConflict(candidate,items,bounds,furniture){
 const fail=(error,details={})=>({ok:false,error,...details});
 export function previewFreePlacement(g,args){
   const {type='rig',id,room=g.room,quick=false}=args;
-  if(!g.systems[room]||!['rig','unit'].includes(type))return fail('Неизвестная площадка.');
+  if(!g.systems[room]||!['rig','unit','furniture'].includes(type))return fail('Неизвестная площадка.');
   const entity=type==='rig'?g.rigs?.find(e=>e.id===id):
     g.systems[room].units?.find(e=>e.id===id);
   if(entity?.rack!=null)return fail('Этот сервер закреплён в стойке. Перемести стойку или сначала сними сервер.');
@@ -170,11 +248,12 @@ export function previewFreePlacement(g,args){
     yaw=Math.round(yaw/quarter)*quarter;
   }
   yaw=normalizedYaw(yaw);
+  if(type==='furniture')return furnitureTrial(g,room,kind,{x,z,yaw},quick);
   const bounds=placementBounds(g,room);
   const supportArg=args.support??'auto';
   const surface=supportArg==='auto'?Object.keys(bounds.supports).find(key=>inside(box(x,z,0,0),bounds.supports[key],0))??'floor':supportArg;
   const support=bounds.supports[surface];
-  if(surface!=='floor'&&(!support||type!=='rig'||kind==='gpu-server'||kind==='asic'))return fail('Оборудование не подходит для этой поверхности.');
+  if(surface!=='floor'&&(!support||type!=='rig'||kind==='gpu-server'||kind==='gpu-inference'||kind==='asic'))return fail('Оборудование не подходит для этой поверхности.');
   const placement={x,z,y:support?.y??0,yaw,surface};
   const footprint=placementFootprint(type,entity?.variant??args.variant??kind,surface);
   const candidate={...placement,...footprint,axes:axes(yaw),type,kind};
@@ -188,7 +267,7 @@ export function previewFreePlacement(g,args){
   const furniture=[...bounds.furniture,...hallDividers(g,room)];
   const occupied=roomItems(g,room,type,id);
   const fixed=surface==='floor'?[...furniture,roomApron(bounds)]:bounds.props[surface]??[];
-  if(!restoring&&fixed.some(item=>overlaps(candidate,item,surface==='floor'?.012:.004)))return fail(surface==='floor'?'Здесь стоит мебель, перегородка или начинается проход.':'На столешнице в этом месте уже есть предмет.',details);
+  if((!restoring||surface==='floor'&&g.systems[room].furniture)&&fixed.some(item=>overlaps(candidate,item,surface==='floor'?.012:.004)))return fail(surface==='floor'?'Здесь стоит мебель, перегородка или начинается проход.':'На столешнице в этом месте уже есть предмет.',details);
   const conflict=occupied.find(item=>item.surface===surface&&overlaps(candidate,item));
   if(conflict)return fail(conflict.kind==='rack'?'Этот корпус пересекает стойку '+String(conflict.slot+1).padStart(2,'0')+'.':'Корпуса пересекаются: оборудование на месте '+String(conflict.slot+1).padStart(2,'0')+'.',details);
   if(!restoring&&!quick){
@@ -200,6 +279,12 @@ export function previewFreePlacement(g,args){
 
 export function validateFreePlacements(g){
   return g.systems.every((sys,room)=>{
+    if(sys.furniture!==undefined){
+      if(!sys.furniture||typeof sys.furniture!=='object'||Array.isArray(sys.furniture))return false;
+      const keys=Object.keys(sys.furniture);
+      if(keys.some(k=>!furnitureKeys(sys).includes(k)||!validPose(sys.furniture[k])))return false;
+      if(keys.length&&!furnitureTrial(g,room,keys[0],sys.furniture[keys[0]],true).ok)return false;
+    }
     for(const [type,entities] of [['unit',sys.units??[]],['rig',(g.rigs??[]).filter(r=>r.room===room)]]){
       for(const entity of entities){
         if(!Object.hasOwn(entity,'placement'))continue;

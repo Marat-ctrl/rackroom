@@ -1,3 +1,4 @@
+import {clients,keyState,keyPrice} from './model-keys.mjs';
 import {datasets,defaultModelPricing,models,projectModel} from './models.mjs';
 
 const escapeHtml=text=>String(text).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
@@ -113,12 +114,31 @@ function pricingPanel(m){
     '<details><summary>Как начисляется оплата</summary><p>Сутки игрового времени. Подписчики обслуживаются первыми; плата только за выполненные запросы.</p></details></div>';
 }
 
+function keyPanel(m,hour){
+  const enabled=m.phase==='live'&&m.billing?.mode!=='subscription';
+  return '<p>Заявки компаний · оплата за выполненные запросы. Сначала обслуживаются подписчики, затем ключи и открытый API.</p>'+
+    (!enabled?'<p class="notice">Для обслуживания ключей запусти модель и включи API. Срок договоров продолжает идти.</p>':'')+
+    stat('Запросы по ключам',decimal(m.keyRequests??0))+
+    stat('Доход от ключей в составе API',dollars(m.keyIncome??0,2))+
+    '<div class="key-clients">'+clients.map(({name,hours,quota,rate},i)=>{
+      const k=m.keys?.[i],state=keyState(k,hour),active=state==='Активен',wait=k&&k.end>hour;
+      const price=keyPrice(m,models[m.key].price,i);
+      return '<article><strong>'+name+'</strong> '+tag(state,active?'ok':'')+
+        '<p>'+quota+' запросов · '+hours+' ч · до '+rate+' в час · '+dollars(price,2)+' за запрос</p>'+
+        (k?'<code>RK-'+m.id+'-'+(i+1)+'-'+k.serial+'</code><progress max="'+quota+'" value="'+k.used+'"></progress>'+
+          '<p>Осталось '+decimal(Math.ceil(quota-k.used))+' · '+dollars(k.used*price,2)+' получено'+(wait?' · ещё '+decimal(k.end-hour,1)+' ч':'')+'</p>':'')+
+        (active?button('Отозвать','revokeKey',{key:i}):wait?'Ждём новую заявку':button('Выдать ключ','issueKey',{key:i,disabled:!enabled}))+'</article>';
+    }).join('')+'</div>';
+}
+
 function modelSales(m,problem){
   const config=m.billing;
   const subscriptionRequests=config?.subscriptionRequests??0;
   return stat('Режим продаж',billingLabels[config?.mode??'api'])+
     (config&&config.mode!=='api'?
+      stat('Ставка за запрос по подписке',dollars(config.subscriptionPrice/config.quota,4))+
       stat('Активные подписчики',m.phase==='live'?decimal(Math.floor(config.subscribers)):'Модель выключена')+
+      stat('В сутки при полной квоте',dollars(m.phase==='live'?Math.floor(config.subscribers)*config.subscriptionPrice:0,2))+
       stat('Запросы подписчиков выполнены',problem?'Простой':m.phase!=='live'?'Нет активной нагрузки':config.availability===null?'Пока нет нагрузки':decimal(config.availability*100,1)+'%'):'')+
     stat('Запросы API / подписки',decimal(Math.floor(Math.max(0,m.requests-subscriptionRequests)))+' / '+decimal(Math.floor(subscriptionRequests)))+
     stat('Выручка API',dollars(config?.apiEarned??m.earned,2))+
@@ -167,6 +187,7 @@ function projectDetails(g,m,{freeGPUs,rigs,pickedIds,liveReason}){
     modelSection('Обучение',learning+(training?equipment:''))+
     modelSection('Запуск',launch+(live?equipment:''))+
     modelSection('Продажи',sales)+
+    (live||ready?modelSection('API-ключи',keyPanel(m,g.hour)):'')+
     (m.phase==='cancelled'?'<div class="actions">'+button('Удалить из каталога','forgetModel',{key:m.id})+'</div>':'')+'</div>';
 }
 

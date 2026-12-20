@@ -1,3 +1,4 @@
+import {keyAction,serveKeys,validKeys} from './model-keys.mjs';
 export const models = {
   text: {name:'Классификатор текста',compute:31,vram:8,price:.54,demand:66,difficulty:.24},
   vision: {name:'Детектор изображений',compute:84,vram:16,price:.72,demand:120,difficulty:.43},
@@ -113,6 +114,10 @@ function chosenModel(g,modelId,validPhases){
 
 export function dispatchModel(g,action,args,hooks){
   if(!g.stage)return 'Модели доступны в дата-центре.';
+  if(action==='issueKey'||action==='revokeKey'){
+    const m=chosenModel(g,args.modelId,['live','ready']);
+    return keyAction(m,g.hour,args.client,action,models[m?.key]?.price);
+  }
   if(action==='modelPricing'){
     const project=chosenModel(g,args.modelId,['ready','live']);
     if(!project)return 'Тариф можно назначить только обученной модели.';
@@ -195,7 +200,7 @@ function recordRevenue(project,hour,served,rejected,revenue,cost){
 function priceResponse(ratio){
   return clamp(2/(1+ratio*ratio),.08,1.5);
 }
-function sellInference(m,spec,demand,capacity,step){
+function sellInference(m,spec,demand,capacity,step,hour){
   const billing=m.billing;
   let servedSubscription=0,subscriptionPayment=0,missedSubscription=0;
   const available=capacity*step;
@@ -217,14 +222,15 @@ function sellInference(m,spec,demand,capacity,step){
   }
   const apiDemand=!billing?demand:billing.mode==='subscription'?0:
     demand*(billing.mode==='both'?.48:1)*priceResponse(billing.apiPrice/spec.price);
-  const apiAvailable=Math.max(0,available-servedSubscription);
+  const keys=serveKeys(m,hour,step,available-servedSubscription);
+  const apiAvailable=Math.max(0,available-servedSubscription-keys.served);
   const apiTotal=m.queue+apiDemand*step;
   const servedAPI=Math.min(apiTotal,apiAvailable);
   const missedAPI=Math.max(0,apiTotal-servedAPI-apiDemand*2);
   m.queue=Math.max(0,apiTotal-servedAPI-missedAPI);
-  const apiPayment=servedAPI*(billing?.apiPrice??spec.price);
+  const apiPayment=keys.payment+servedAPI*(billing?.apiPrice??spec.price);
   if(billing)billing.apiEarned+=apiPayment;
-  return {served:servedAPI+servedSubscription,rejected:missedAPI+missedSubscription,apiPayment,subscriptionPayment,
+  return {served:keys.served+servedAPI+servedSubscription,rejected:missedAPI+missedSubscription,apiPayment,subscriptionPayment,
     latency:capacity>0?.6+60*m.queue/(apiAvailable>0?apiAvailable/step:capacity):null};
 }
 
@@ -259,7 +265,7 @@ export function stepModels(g,step,efficiency,gear,cash,log,config={}){
     }else{
       const demand=spec.demand*(m.score/86)*(.83+.30*Math.sin(g.hour/9)**2);
       const capacity=canServe(m)?compute*32:0;
-      const {served,rejected,apiPayment,subscriptionPayment,latency}=sellInference(m,spec,demand,capacity,step);
+      const {served,rejected,apiPayment,subscriptionPayment,latency}=sellInference(m,spec,demand,capacity,step,g.hour);
       const payment=apiPayment+subscriptionPayment;
       m.requests+=served;
       m.dropped+=rejected;
@@ -306,6 +312,7 @@ export function validateModels(g,links,number=finite){
       !number(m.coverage,0,1)||typeof m.datasetVersion!=='string'||m.datasetVersion.length>30||m.net!==1||
       !(m.latency===null||number(m.latency))||!Array.isArray(m.ids)||new Set(m.ids).size!==m.ids.length||
       !Array.isArray(m.history)||m.history.length>36||m.history.some(h=>!h||!['hour','served','rejected','revenue','cost'].every(k=>number(h[k]))))return false;
+    if(!validKeys(m,g.hour,models[m.key].price))return false;
     if(m.billing!==undefined){
       const b=m.billing;
       if(!['ready','live'].includes(m.phase)||!b||typeof b!=='object'||Array.isArray(b)||pricingProblem(b)||

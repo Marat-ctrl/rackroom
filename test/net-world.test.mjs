@@ -119,3 +119,23 @@ test('round effects move consolidated funds exactly once and denied deposits do 
   assert.match(act('worldCasinoPlay',{amount:'1',guess:'blue',key:'casino-1'}),/уже/);
   assert.deepEqual(changes,[[-1,'Игровой зал: раунд','casino-1']]);
 });
+
+import {tables,validRound,payoutFor} from '../casino-games.mjs';
+test('every table and choice settles at the declared odds and loads from a save',()=>{
+  for(const [game,t] of Object.entries(tables))for(const guess of Object.keys(t.options)){
+    const {g,act}=fixture();
+    assert.equal(act('worldCasinoDeposit',{amount:'10',key:'casino-0'}),null);
+    assert.equal(act('worldCasinoPlay',{game,guess,amount:'1',key:'casino-1'}),null);
+    assert.deepEqual(normalizeWorld(g.net.world).casino.rounds,g.net.world.casino.rounds);
+    let sum=0;
+    for(const result of t.results){
+      const payout=payoutFor(t,result,guess,100);
+      assert.ok(validRound({game,result,guess,payout,stake:100}));
+      assert.ok(!validRound({game,result,guess,payout:payout+1,stake:100}));
+      sum+=payout;
+    }
+    assert.ok(sum/t.results.length<=99&&sum/t.results.length>=98,game);
+  }
+  assert.ok(validRound({result:'red',guess:'red',stake:100,payout:198}));
+  assert.ok(!validRound({game:'constructor',result:1,guess:'0',stake:100,payout:0}));
+});

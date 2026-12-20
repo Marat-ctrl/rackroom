@@ -1,6 +1,6 @@
-import {placementFor,previewFreePlacement} from './free-placement.mjs';
+import {moveFurniture,furnitureKeys,validPose,placementFor,previewFreePlacement} from './free-placement.mjs';
 
-export const freeActions=Object.freeze(['freeBuy','freeMove','freeUndo','freeWorkshop']);
+export const freeActions=Object.freeze(['furnitureMove','freeBuy','freeMove','freeUndo','freeWorkshop']);
 export const isFloorSlot=n=>Number.isInteger(n)&&n>=100&&n<=127;
 const nextFloorSlot=(g,room)=>{
   const busy=new Set(g.rigs.filter(r=>r.room===room).map(r=>r.slot));
@@ -27,6 +27,7 @@ export function freeBuildAction(g,action,args,h){
   if(g.contracts.some(c=>c.room===room&&c.key==='room'))return 'Зал целиком передан арендатору.';
   const reversing=action==='freeUndo', remembered=reversing?g.freeUndo:null;
   if(reversing&&(!remembered||remembered.room!==room))return 'Здесь ещё нет переноса для отмены.';
+  if(action==='furnitureMove'||remembered?.type==='furniture')return moveFurniture(g,args,remembered);
   const type=reversing?remembered.type:action==='freeWorkshop'?'rig':args.type;
   if(type!=='rig'&&type!=='unit')return 'Выбери тип оборудования.';
   const id=reversing?remembered.id:args.id;
@@ -40,7 +41,7 @@ export function freeBuildAction(g,action,args,h){
   const kind=unit?.kind??(offer?.renderKind??args.kind);
   if(type==='rig'&&!moving&&!offer)return 'Выбери готовое устройство или собранный компьютер.';
   if(type==='unit'&&!hall)return 'Стойки и инженерные модули устанавливаются в машинном зале.';
-  if(offer&&(offer.hall||isWorkshop&&offer.u>0))return 'Это шасси должно быть установлено в стойку по высоте U.';
+  if(offer&&isWorkshop&&offer.u>0)return 'Это шасси должно быть установлено в стойку по высоте U.';
   const target=reversing?remembered.before:args;
   const query={...target,room,type,kind,id:moving?unit.id:undefined,support:target.surface??target.support,restoreLegacy:reversing&&!remembered.explicit};
   const trial=previewFreePlacement(g,query);
@@ -68,6 +69,7 @@ export function freeBuildAction(g,action,args,h){
 export function validateFreeUndo(g){
   const u=g.freeUndo;
   if(u===undefined)return true;
+  if(u?.type==='furniture')return Number.isInteger(u.room)&&!!g.systems[u.room]&&furnitureKeys(g.systems[u.room]).includes(u.id)&&(u.before===null||validPose(u.before));
   return Boolean(u&&(u.type==='unit'?typeof u.id==='string'&&u.id.length<=42:u.type==='rig'&&Number.isSafeInteger(u.id)&&u.id>0)&&
     Number.isInteger(u.room)&&u.room>=0&&u.room<g.rooms&&typeof u.explicit==='boolean'&&u.before&&
     ['floor','desk','bench'].includes(u.before.surface)&&['x','z','y','yaw'].every(key=>Number.isFinite(u.before[key])&&Math.abs(u.before[key])<100));

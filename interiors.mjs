@@ -105,7 +105,7 @@ function garageWalls(b,back,left){
 
 function windowBay(b,x,z,y,w,h){
   b.surface('powder',0x766e5b,x,y,z,.114,h+.19,w+.18);
-  b.surface('glass',0x73949a,x+.060,y,z,.016,h*.89,w*.94);
+  b.surface('daylight',0xffffff,x+.060,y,z,.016,h*.89,w*.94);
   for(const offset of [-.47,0,.47]){
     b.surface('wood',0xa79c84,x+.076,y,z+w*offset,.04,h,.040);
   }
@@ -186,7 +186,14 @@ function workshop(b,back){
   carton(b,2.62,.245,deskZ,.78,.31,.51);
   carton(b,3.47,.245,deskZ,.56,.27,.54);
   carton(b,.01,.245,deskZ,.64,.21,.53);
+}
+function storageShelf(b,back){
   const x=-2.84,z=back+.53;
+  for(let i=0;i<4;i++){
+    b.surface('plastic',[0x923f32,0xc7994e,0x356a77,0x555f60][i],x-.66+i*.213,.925,z,.17,.247,.25);
+    b.surface('plastic',0x222525,x-.66+i*.213,.925+.139,z,.09,.031,.13);
+    b.surface('paint',0xede0bc,x-.66+i*.213,.923,z+.128,.12,.068,.012);
+  }
   for(const y of [.14,.59,1.08,1.61,2.12])b.surface('galvanized',0x79796e,x,y,z,1.92,.058,.74);
   for(const dx of [-.90,.90])for(const dz of [-.33,.33]){
     b.surface('powder',0x66685e,x+dx,1.15,z+dz,.052,2.25,.056);
@@ -291,7 +298,7 @@ function padMarkers(b,slots,hall){
   }
 }
 
-export function createInterior(stage,roomNumber,slots,{parts,label,layout}){
+export function createInterior(stage,roomNumber,slots,{parts,label,layout,place=(_,draw)=>draw(),cart}){
   const hall=stage>0, measures=hall?hallMeasures(layout):{width:10,depth:8,standard:false};
   const {width,depth,standard}=measures;
   const b=parts();
@@ -302,10 +309,21 @@ export function createInterior(stage,roomNumber,slots,{parts,label,layout}){
   if(hall){
     tileFloor(b,slots,measures,lanes);
     roofAndService(b,back,left,measures);
+    // Wall status board and patch leads.
+    const cx=width*.32;
+    b.surface('powder',0x202c33,cx,1.62,back+.128,1.58,.85,.063);
+    for(let i=0;i<8;i++){
+      const x=cx-.63+i*.18;
+      b.surface('plastic',0x586776,x,1.8,back+.172,.14,.31,.04);
+      for(let j=0;j<3;j++)b.led(i%3===0?0xe9a44f:0x59ddba,x,1.88-j*.08,back+.2,.08,.026,.015);
+      b.tube?.('rubber',i%2?0x4c83a6:0xbca35d,.021,x,1.62,back+.2,x+.06,1.29,back+.24);
+    }
+    if(cart)place('cart',()=>serviceCart(b),b);
   }else{
     garageFloor(b);
     garageWalls(b,back,left);
-    workshop(b,back);
+    place('bench',()=>workshop(b,back),b);
+    place('shelf',()=>storageShelf(b,back),b);
   }
   padMarkers(b,slots,hall);
   if(hall){
@@ -386,4 +404,19 @@ export function createCeiling(stage,{parts,layout}){
     for(const x of [-3.37,.96])b.surface('rubber',0x585a51,x,1.43,d/2-.245,.06,2.61,.12);
   }
   return b.build();
+}
+
+function serviceCart(b){
+  for(const x of [-.399,.399])for(const z of [-.24,.24]){
+    b.disk(0x192331,x,.085,z,.15,.062,.15,Math.PI/2);
+    b.surface('galvanized',0x8798a0,x,.5,z,.04,.79,.04);
+  }
+  for(const y of [.205,.55,.88]){
+    b.surface('powder',0x236581,0,y,0,.92,.063,.612);
+    b.surface('powder',0x388dab,0,y+.045,.29,.92,.09,.03);
+  }
+  for(const x of [-.21,.21])carton(b,x,.237,0,.36,.205,.41);
+  b.surface('plastic',0x2a343b,0,.64,0,.66,.114,.45);
+  b.surface('powder',0xe99936,-.14,.962,0,.48,.096,.32);
+  b.surface('rubber',0x292f33,-.14,1.018,0,.21,.02,.048);
 }

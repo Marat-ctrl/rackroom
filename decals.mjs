@@ -219,7 +219,7 @@ function drawHardware(ctx,w,h,key){
 
 export function getDecalMaterial(key){
   if(saved.has(key))return saved.get(key);
-  const c=document.createElement('canvas'), screen=key==='bench-screen'||key==='home-console', wear=key==='floor-scuffs';
+  const c=document.createElement('canvas'), screen=key==='bench-screen', wear=key==='floor-scuffs';
   const glow=['desk-lamp-glow','bench-lamp-glow','screen-bounce'].includes(key);
   const fan=key==='fan-running';
   const alpha=wear||glow||fan||key==='case-io'||key==='bench-edge';
@@ -290,18 +290,6 @@ export function getDecalMaterial(key){
       ctx.lineWidth=i%5?1:2.2;
       ctx.beginPath();ctx.moveTo(x,15+i%52);ctx.lineTo(x+4+i%14,13+i%54);ctx.stroke();
     }
-  }else if(key==='home-console'){
-    ctx.fillStyle='#192628';ctx.fillRect(0,0,384,192);
-    ctx.fillStyle='#2d403d';ctx.fillRect(0,0,384,29);
-    ctx.font='600 15px monospace';ctx.fillStyle='#d3e6dc';ctx.fillText('RACKROOM / HOME',14,20);
-    ctx.fillStyle='#8cd3a2';ctx.beginPath();ctx.arc(352,14,4,0,Math.PI*2);ctx.fill();
-    ctx.fillText('ДОБЫЧА АКТИВНА',15,60);
-    ctx.font='12px monospace';ctx.fillStyle='#9eb8b2';ctx.fillText('GPU: под нагрузкой',15,86);ctx.fillText('Электричество: учёт включён',15,105);
-    ctx.strokeStyle='#39544c';ctx.lineWidth=1;
-    for(let row=0;row<3;row++){ctx.beginPath();ctx.moveTo(15,124+row*23);ctx.lineTo(369,124+row*23);ctx.stroke();}
-    ctx.strokeStyle='#8bd2a0';ctx.lineWidth=2;ctx.beginPath();
-    for(const [i,y] of [167,155,158,143,146,153,131,136,135,125,133,126].entries())i===0?ctx.moveTo(15,y):ctx.lineTo(15+i*32,y);
-    ctx.stroke();
   }else if(screen){
     ctx.fillStyle='#182328';ctx.fillRect(0,0,c.width,c.height);
     ctx.fillStyle='#233d44';ctx.fillRect(0,0,c.width,39);

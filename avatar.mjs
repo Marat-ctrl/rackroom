@@ -197,11 +197,32 @@ export function createAvatar(){
     }
     pose();
   }
+  function sit(t,highDesk=false){
+    upper.position.y=.845-.287*t;
+    upper.rotation.set(.13*t+.18*Math.sin(t*Math.PI),0,0);
+    head.rotation.set(.04*t,0,0);
+    for(const {shoulder,elbow} of arms){
+      shoulder.rotation.x=-(highDesk?.94:.67)*t;
+      elbow.rotation.x=-.14-(highDesk?1.15:1.02)*t;
+    }
+    for(const {sign,boot,shin,thigh} of legs){
+      boot.position.set(sign*.102,.0435,.36*t);
+      boot.rotation.x=0;
+      hip.set(sign*.092,upper.position.y-.012,0);
+      ankle.set(boot.position.x,.0815,boot.position.z);
+      knee.copy(hip).lerp(ankle,.5);
+      const dy=hip.y-ankle.y,dz=ankle.z,dist=Math.hypot(dy,dz);
+      const flex=Math.sqrt(Math.max(0,.39**2-(dist/2)**2));
+      knee.y+=dz*flex/dist;
+      knee.z+=dy*flex/dist;
+      fit(thigh,knee,hip);fit(shin,ankle,knee);
+    }
+  }
   function dispose(){
     group.removeFromParent();
     geometry.forEach(g=>g.dispose());
     materials.forEach(m=>m.dispose());
     weave.dispose();
   }
-  return {group,update,dispose};
+  return {group,update,sit,dispose};
 }

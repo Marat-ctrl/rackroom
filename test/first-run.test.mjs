@@ -88,3 +88,15 @@ test('fresh launch adds an illustrated goal and points to the first real action'
   assert.equal(dispatch(game,'buy',{kind:'gpu-used',slot:0}),null);
   assert.doesNotMatch(firstRunCard(game,options),/Первый запуск/);
 });
+test('master gain keeps the saved volume and applies changes to the active context',async()=>{
+ const levels=[];
+ class Audio{
+   state='running';currentTime=0;
+   createGain(){return {gain:{setValueAtTime:v=>levels.push(v)},connect(){},disconnect(){}}}
+   close(){return Promise.resolve()}
+ }
+ const rack=createRackAudio({Context:Audio});
+ rack.setVolume(37);rack.setEnabled(true);await rack.unlock();
+ rack.setVolume(0);rack.setVolume(100);
+ assert.deepEqual(levels,[.37,0,1]);rack.dispose();
+});

@@ -1,3 +1,4 @@
+import {tables,resultLabel} from './casino-games.mjs';
 import {siteImage} from './art-image.mjs';
 import {recentOrders} from './net-shops-ui.mjs';
 import {partsList} from './parts-catalog.mjs';
@@ -34,7 +35,7 @@ function start(g){
     card('Стенд','Игровые тесты GPU, памяти, дисков и API.','bench','Проверить сборку',true)+
     card('Почта',unread?'Новые письма: '+unread+'.':'Уведомления о заказах и счетах.','inbox','Проверить почту',true)+
     card('Железо сегодня','Сравнение одной видеокарты в трёх магазинах.','news','Читать ленту',true)+
-    (g.net?.world?.casino.hidden?'':card('Игровой зал','Необязательная настольная игра на внутриигровые деньги.','casino','Открыть игровой зал',true))+
+    (g.net?.world?.casino.hidden?'':card('Игровой зал','Девять игр, общий кошелёк и история раундов.','casino','Открыть игровой зал',true))+
     '</div>';
 }
 
@@ -61,35 +62,45 @@ function tableCard(side,title,revealed=false){
     '<path d="M42 25 64 56 42 87 20 56ZM20 26l44 60M64 26 20 86" fill="none" stroke="#fff" stroke-opacity=".43"/>'+
     '<circle cx="42" cy="56" r="13" fill="#f3f0e9"/><text x="42" y="60" text-anchor="middle" fill="#222" font-size="12">'+title+'</text></svg>';
 }
-function casino(g){
+function casino(g,selected){
   const c=casinoStatus(g);
   const title=heading('Игровой зал','Все суммы относятся только к сохранению Rackroom.');
   const toggle='<button type="button" data-net-action="worldCasinoHidden" data-hidden="'+String(!c.hidden)+'">'+(c.hidden?'Показать сайт':'Скрыть сайт')+'</button>';
   const payout=funds('Вернуть на счёт','worldCasinoWithdraw',c.key,c.balance/100);
   if(c.hidden)return title+'<div class="net-card"><p>Сайт скрыт на стартовой странице. Остаток: '+money(c.balance)+'.</p>'+payout+toggle+'</div>';
-  const color={red:'Красный',blue:'Синий'};
-  const latest=c.rounds[0], delta=latest?latest.payout-latest.stake:0;
-  const table='<div class="net-casino-table"><div class="net-casino-hand">'+tableCard('red','К',latest?.result==='red')+
-    tableCard('blue','С',latest?.result==='blue')+'<svg class="net-table-chip" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="#d9c196" stroke="#85734f" stroke-width="2"/><circle cx="22" cy="22" r="14" fill="none" stroke="#4d473c" stroke-width="2" stroke-dasharray="3 4"/><text x="22" y="26" text-anchor="middle" fill="#32291c" font-size="12">$</text></svg></div>'+
-    '<p role="status">'+(latest?'Выпал '+color[latest.result].toLowerCase()+' · '+(delta>0?'+':'')+money(delta):'Результата пока нет')+'</p></div>';
-  return title+'<div class="net-grid net-casino-grid"><article class="net-card"><h3>Баланс '+money(c.balance)+'</h3><p>Пополнение до 20 $ за игровой день. Доступно '+money(Math.round(c.depositLeft*100))+'. Резерв и кредит недоступны.</p>'+
-    funds('Перевести в зал','worldCasinoDeposit',c.key,c.depositLeft)+payout+toggle+'</article>'+
-    '<article class="net-card"><h3>Красный или синий</h3>'+table+'<p>Шанс угадать цвет 50%. Выплата при совпадении: 1,98 ставки, включая саму ставку. Средний возврат при повторных ставках — 99% до округления. Ставка 1–5 $, оборот до 20 $ в игровой день.</p>'+
-    '<form class="net-form" data-net-action="worldCasinoPlay">'+hidden('key',c.key)+
-    '<label>Цвет <select name="guess"><option value="red">Красный</option><option value="blue">Синий</option></select></label>'+
+  const id=Object.hasOwn(tables,selected)?selected:'color',game=tables[id];
+  const latest=c.rounds.find(r=>(r.game??'color')===id);
+  const delta=latest?latest.payout-latest.stake:0;
+  const tabs=Object.entries(tables).map(([key,t],i)=>
+    '<button type="button" data-table="'+key+'" aria-pressed="'+(key===id)+'" style="--hue:'+([346,37,158,279,195,22,244,175,310][i])+'"><b>'+t.icon+'</b>'+t.name+'</button>').join('');
+  const display=id==='color'?'<div class="net-casino-hand">'+tableCard('red','К',latest?.result==='red')+
+    tableCard('blue','С',latest?.result==='blue')+'</div>':
+    '<strong class="table-outcome">'+(latest?resultLabel(id,latest.result):game.icon)+'</strong>';
+  const last=latest?((id==='color'?resultLabel(id,latest.result):game.options[latest.guess])+' · '+(delta>0?'+':'')+money(delta)):'Здесь появится результат';
+  const options=Object.entries(game.options).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('');
+  return '<section class="club"><header><div><h2>Игровой зал</h2>Только игровые деньги Rackroom</div><strong>'+money(c.balance)+'</strong></header>'+
+    '<nav aria-label="Выбор игры">'+tabs+'</nav><div class="club-body"><article class="net-card">'+
+    '<div class="net-casino-table"><h3>'+game.name+'</h3>'+display+'<p role="status">'+last+'</p></div>'+
+    '<p>'+game.rule+' Выплата включает ставку.</p>'+
+    '<form class="net-form" data-net-action="worldCasinoPlay">'+hidden('key',c.key)+hidden('game',id)+
+    '<label>Выбор<select name="guess">'+options+'</select></label>'+
     '<label>Ставка, $ <input name="amount" type="number" inputmode="decimal" min="1" max="'+c.stakeLeft.toFixed(2)+'" step="0.01" required></label>'+
-    '<button'+(c.stakeLeft<1?' disabled':'')+'>Сыграть раунд</button></form><p>Итог ставок: '+(c.net>0?'+':'')+money(c.net)+'.</p></article></div>'+
-    (c.rounds.length?'<article class="net-card"><h3>Последние раунды</h3><div class="net-scroll"><table class="net-table"><thead><tr><th>Твой цвет</th><th>Выпал</th><th>Ставка</th><th>Итог</th></tr></thead><tbody>'+
-    c.rounds.map(row=>'<tr><td>'+color[row.guess]+'</td><td>'+color[row.result]+'</td><td>'+money(row.stake)+'</td><td>'+(row.payout>0?'+':'')+money(row.payout-row.stake)+'</td></tr>').join('')+
-    '</tbody></table></div></article>':'');
+    '<button class="net-push"'+(c.stakeLeft<1?' disabled':'')+'>Сыграть раунд</button></form>'+
+    '<p>Ставка от 1 до 5 $. Общий лимит за игровой день 20 $. Итог всех игр '+money(c.net)+'.</p></article>'+
+    '<aside class="net-card"><h3>Кошелёк зала</h3><p>Сегодня можно внести ещё '+money(Math.round(c.depositLeft*100))+'. Резерв и кредит недоступны.</p>'+
+    funds('Перевести в зал','worldCasinoDeposit',c.key,c.depositLeft)+payout+'<p>Баланс до 50 $ с учётом возможного выигрыша.</p>'+toggle+'</aside></div>'+
+    (c.rounds.length?'<article class="net-card"><h3>Последние раунды</h3><div class="net-scroll"><table class="net-table"><thead><tr><th>Игра</th><th>Выбор</th><th>Результат</th><th>Ставка</th><th>Итог</th></tr></thead><tbody>'+
+    c.rounds.map(row=>{
+      const key=row.game??'color',t=tables[key];
+      return '<tr><td>'+t.name+'</td><td>'+t.options[row.guess]+'</td><td>'+resultLabel(key,row.result)+'</td><td>'+money(row.stake)+'</td><td>'+money(row.payout-row.stake)+'</td></tr>';
+    }).join('')+'</tbody></table></div></article>':'')+'</section>';
 }
-
-export function worldPage(g,page){
+export function worldPage(g,page,selected){
   switch(page){
     case 'inbox':return inbox(g);
     case 'news':return heading('Железо сегодня','Когда платить за скорость, а когда можно подождать.')+
       '<div class="net-grid">'+worldStories(g).map(row=>card(row.title,row.body,row.page,row.cta)).join('')+'</div>';
-    case 'casino':return casino(g);
+    case 'casino':return casino(g,selected);
     default:return start(g);
   }
 }

@@ -71,3 +71,58 @@ test('legacy fast-buy cannot overlap a new free-positioned desktop',()=>{
   assert.equal(g.cash,former);
   assert.equal(decode(encode(g)).rigs.length,1);
 });
+
+for(const site of ['bedroom','garage','hall']){
+  test('floor mining, relocation and save round trip in '+site,()=>{
+    let g=newGame({start:site==='bedroom'?site:'garage'});
+    g.cash=g.openingCash=16000;
+    const use=(action,args)=>assert.equal(dispatch(g,action,args),null,action);
+    if(site==='hall'){
+      use('hall');
+      for(const [i,kind] of ['feed','cool','net','ups'].entries())use('build',{kind,slot:i+1});
+    }
+    if(site==='bedroom'){
+      assert.match(dispatch(g,'freeBuy',{type:'rig',kind:'asic',x:.36,z:-.82,support:'desk'}),/поверхности/);
+      use('homePower');
+    }
+    const point={x:1.75,z:1.55,support:'floor',yaw:.35};
+    for(const kind of ['gpu-server','gpu-inference']){
+      const copy=decode(encode(g));
+      assert.equal(dispatch(copy,'freeBuy',{type:'rig',kind,...point}),null);
+      assert.equal(decode(encode(copy)).rigs[0].kind,kind);
+    }
+    use('freeBuy',{type:'rig',kind:'asic',...point});
+    use('mode',{id:1,mode:'mine'});
+    advance(g,.25);
+    use('freeMove',{type:'rig',id:1,...point,yaw:0});
+    g=decode(encode(g));
+    use('freeUndo');
+    assert.ok(close(g.rigs[0].placement.yaw,.35));
+    assert.equal(g.rigs[0].mode,'mine');
+    assert.ok(close(finance(g).cashDrift,0));
+  });
+}
+
+test('a rotated desk carries its computer, allows undo after reloading and blocks invalid moves',()=>{
+  let g=seed();
+  assert.equal(dispatch(g,'freeBuy',{type:'rig',kind:'gpu-used',x:.36,z:-.82,support:'desk'}),null);
+  const cash=g.cash;
+  assert.equal(dispatch(g,'furnitureMove',{kind:'desk',x:1.75,z:-.25,yaw:Math.PI/2}),null);
+  g=decode(encode(g));
+  assert.ok(close(g.rigs[0].placement.z,-.61));
+  assert.ok(close(g.rigs[0].placement.x,1.73));
+  assert.ok(dispatch(g,'furnitureMove',{kind:'bed',x:1.75,z:-.25,yaw:0}));
+  assert.equal(dispatch(g,'freeUndo'),null);
+  assert.ok(close(g.rigs[0].placement.x,.36));
+  assert.equal(g.cash,cash);
+  assert.equal(dispatch(g,'furnitureMove',{kind:'rug',x:0,z:-.5}),null);
+  g.systems[0].furniture.rug.x=10;
+  assert.throws(()=>decode(encode(g)));
+});
+test('a garage shelf can occupy a pad and prevent a later fixed purchase',()=>{
+  const g=newGame({start:'garage'});
+  assert.equal(dispatch(g,'furnitureMove',{kind:'shelf',x:-3.1,z:-1.7,yaw:0}),null);
+  assert.ok(dispatch(g,'buy',{kind:'gpu-used',slot:0}));
+  assert.equal(dispatch(g,'freeUndo'),null);
+  assert.equal(dispatch(g,'buy',{kind:'gpu-used',slot:0}),null);
+});

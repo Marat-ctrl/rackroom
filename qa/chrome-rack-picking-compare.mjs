@@ -38,7 +38,7 @@ try {
       await page.goto(url);
       const canvas = page.locator('.stage canvas').first();
       await canvas.waitFor();
-
+      
       await click('[data-speed="0"]');
       await click('[data-yard-slot="0"]');
       await click('[data-action=rackShop]');

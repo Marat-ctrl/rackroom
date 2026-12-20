@@ -1,3 +1,4 @@
+import {towerCooling,rearPanel} from './hardware-detail.mjs';
 const room={width:8,depth:6.6,back:-3.20,left:-3.90};
 const oak=0xb09572, warmOak=0x9b7d5f, linen=0xd6caba, sheet=0xe6dcc8;
 const clay=0x9d6754, quilt=0x7d8c84, frame=0x514b44, ivory=0xd5ccba;
@@ -25,7 +26,7 @@ function windowAndSill(b){
   const z=room.back+.116, x=-.82, y=1.94;
   b.surface('wood',warmOak,x,y,z,2.44,1.32,.154);
   b.surface('plastic',ivory,x,y,z+.08,2.30,1.20,.064);
-  b.led(0xb6cbd4,x,1.97,z+.117,2.12,1.00,.025);
+  b.surface('daylight',0xffffff,x,1.97,z+.117,2.12,1.00,.025);
   b.led(0xdedbc8,x,1.51,z+.134,2.12,.071,.011);
   for(const dx of [-1.12,0,1.12])b.surface('plastic',ivory,x+dx,y,z+.135,.039,1.16,.048);
   for(const dy of [-.56,-.11,.56])b.surface('plastic',ivory,x,y+dy,z+.132,2.31,.048,.045);
@@ -100,6 +101,8 @@ function bed(b){
     b.skin?.('cloth',sheet,x+dx,.497,z-.868,.669,.165,.424,-.072,0,dx*.14);
     if(!b.skin)b.surface('cloth',sheet,x+dx,.497,z-.868,.669,.165,.424,-.072,0,dx*.14);
   }
+}
+function nightstand(b){
   const standX=-1.38, standZ=-.76;
   b.contact?.(standX,standZ,.78,.834);
   b.surface('wood',oak,standX,.219,standZ,.497,.373,.491);
@@ -139,14 +142,23 @@ function desk(b){
   b.decal?.('desk-lamp-glow',.59,.733,-.94,.72,.69,-Math.PI/2);
   b.surface('rubber',0x4a483e,.795,.751,-1.152,.028,.022,.021);
   b.tube?.('rubber',0x4f4c40,.007,.795,.749,-1.155,.858,.733,-1.290);
-  const x=0,z=.48;
+}
+export function deskChair(b,x=0,z=0){
   b.contact?.(x,z,.85,1.00);
   for(const angle of [0,1.26,2.52,3.78,5.04]){
     const cx=Math.cos(angle)*.285, cz=Math.sin(angle)*.285;
     b.tube?.('plastic',frame,.029,x,.105,z,x+cx,.080,z+cz);
     b.disk(shadow,x+cx,.046,z+cz,.089,.057,.086);
   }
-  b.disk(frame,x,.249,z,.063,.331,.064);
+  b.disk(frame,x,.212,z,.074,.237,.074);
+  b.disk(0xa5afb1,x,.368,z,.045,.124,.045);
+  b.surface('powder',frame,x,.409,z,.302,.044,.249);
+  for(const side of [-1,1]){
+    b.tube?.('powder',frame,.026,x+side*.189,.423,z+.04,x+side*.273,.472,z+.04);
+    b.tube?.('powder',frame,.026,x+side*.273,.472,z+.04,x+side*.273,.642,z+.04);
+    (b.skin??b.surface)('rubber',0x313b3d,x+side*.273,.650,z+.048,.064,.035,.255);
+  }
+  (b.skin??b.surface)('cloth',0x485f5b,x,.69,z+.207,.428,.132,.092,.16);
   b.skin?.('plastic',green,x,.456,z,.576,.091,.494);
   if(!b.skin)b.surface('plastic',green,x,.456,z,.576,.091,.494);
   b.tube?.('powder',frame,.048,x,.44,z+.179,x,.789,z+.291);
@@ -165,13 +177,13 @@ export function displayState(rig){
   return rig.mode==='idle'?'ready':'working';
 }
 
-export function addBedroomComputer(b,rig,view,modeColor,caseOpen=false,{caseOnly=false,peripheralsOnly=false}={}){
+export function addBedroomComputer(b,rig,view,modeColor,caseOpen=false,{caseOnly=false,peripheralsOnly=false,monitor=null}={}){
   const z=-.8,x=.32, power=rig?modeColor(rig,view):0x555952;
   const skin=b.skin??b.surface;
   const display=displayState(rig), running=display==='working'||display==='diagnostic';
   const caseBlack=0x343939, panel=0x242829;
   if(!peripheralsOnly){
-    if(caseOpen){
+    {
       for(const y of [.772,1.270])b.surface('powder',caseBlack,x,y,z,.342,.021,.518);
       b.surface('powder',caseBlack,x-.158,1.020,z,.022,.510,.513);
       b.surface('powder',caseBlack,x,1.020,z-.249,.332,.51,.025);
@@ -193,11 +205,11 @@ export function addBedroomComputer(b,rig,view,modeColor,caseOpen=false,{caseOnly
         b.surface('plastic',0x273c3e,x-.085,1.121,dz,.018,.151,.009);
         if(i===1||i===3)b.surface('powder',0x585f62,x-.068,1.124,dz,.019,.137,.007);
       }
-      b.disk(0x323d40,x-.035,1.092,z+.042,.104,.018,.104,0,0,Math.PI/2);
-      b.disk(0x6d7877,x-.022,1.092,z+.042,.039,.013,.039,0,0,Math.PI/2);
-      for(let i=0;i<7;i++){
-        const a=i*Math.PI*2/7;
-        b.surface('plastic',0x495657,x-.018,1.092+Math.sin(a)*.033,z+.042+Math.cos(a)*.033,.005,.028,.012,a+.6);
+      towerCooling(b,x,z,running);
+      for(const dz of [-.118,-.154]){
+        b.surface('brushed',0x475861,x-.044,1.121,z+dz,.034,.137,.012);
+        if(running)b.led(0x8ed6cd,x-.026,1.121,z+dz,.003,.124,.006);
+        for(const dy of [-.063,.063])b.surface('plastic',0xaab2ad,x-.044,1.121+dy,z+dz,.04,.009,.015);
       }
       for(const [dy,dz] of [[.115,.10],[.114,.122],[.098,.124],[-.04,.132],[-.06,.132]]){
         b.disk(0x9ca49a,x-.081,1.049+dy,z+dz,.013,.018,.013,0,0,Math.PI/2);
@@ -211,30 +223,40 @@ export function addBedroomComputer(b,rig,view,modeColor,caseOpen=false,{caseOnly
       }
       b.decal?.('psu-sticker',x+.144,.845,z-.136,.151,.067,0,Math.PI/2);
       cable(b,0x484441,.014,[[x-.057,1.116,z-.159],[x-.048,1.053,z-.194],[x+.055,.978,z-.212],[x+.079,.890,z-.211]]);
+      if(caseOpen){
       const turn=Math.PI*.67,hingeX=x+.171,hingeZ=z-.235;
       const sideX=hingeX+.240*Math.sin(turn),sideZ=hingeZ+.240*Math.cos(turn);
       b.surface('powder',0x616861,sideX,1.020,sideZ,.028,.453,.481,0,turn);
       b.surface('powder',panel,sideX-.018*Math.cos(turn),1.020,sideZ+.018*Math.sin(turn),.012,.416,.442,0,turn);
-    }else skin('powder',caseBlack,x,1.020,z,.342,.520,.518);
+      }
+    }
     for(const dx of [-.126,.126])for(const dz of [-.186,.186]){
       b.surface('rubber',0x222522,x+dx,.751,z+dz,.052,.044,.058);
     }
     b.surface('powder',0x4a4b45,x,1.028,z+.263,.321,.476,.030);
     b.surface('grille',0x222729,x,1.014,z+.286,.267,.376,.018);
     for(const y of [.927,1.084]){
+      b.disk(running?0x70cac4:0x505c60,x,y,z+.293,.154,.014,.154,Math.PI/2);
       b.disk(0x394244,x,y,z+.295,.133,.012,.133,Math.PI/2);
       b.disk(0x272d2e,x,y,z+.302,.043,.010,.043,Math.PI/2);
       if(running)b.decal?.('fan-running',x,y,z+.309,.145,.145);
-      for(let i=0;i<5;i++){
-        const a=i*Math.PI*.4;
-        b.surface('plastic',0x2d3536,x+Math.cos(a)*.040,y+Math.sin(a)*.040,z+.302,.045,.017,.007,0,0,a+.55);
-      }
+      b.rotor?.(0x5a6972,x,y,z+.305,.13,.13,.13);
+      b.disk(0x242c33,x,y,z+.31,.042,.012,.042,Math.PI/2);
+      b.disk(0xabb4b8,x,y,z+.317,.018,.003,.018,Math.PI/2);
     }
+    for(const sign of [-1,1]){
+      skin('brushed',0x37434c,x+sign*.148,1.027,z+.287,.028,.473,.055);
+      for(const y of [.823,1.224])b.disk(0x88959b,x+sign*.148,y,z+.316,.012,.006,.012,Math.PI/2);
+    }
+    for(const y of [.821,1.205])for(let i=-4;i<=4;i++)
+      b.surface('brushed',0x636e73,x+i*.027,y,z+.298,.018,.009,.014);
     if(!caseOpen){
-      b.surface('powder',0x616861,x+.175,1.020,z,.022,.453,.481);
-      b.surface('powder',panel,x+.189,1.020,z,.012,.416,.442);
-      for(const y of [.831,1.207])for(const dz of [-.193,.193]){
-        b.disk(0x808581,x+.198,y,z+dz,.025,.009,.025,0,0,Math.PI/2);
+      b.surface('glass',0xbdd4d9,x+.171,1.020,z,.007,.443,.45);
+      for(const dy of [-.235,.235])b.surface('powder',panel,x+.172,1.020+dy,z,.025,.039,.517);
+      for(const dz of [-.235,.235])b.surface('powder',panel,x+.172,1.020,z+dz,.025,.44,.047);
+      if(running)b.led(0x86d7ce,x+.153,1.23,z,.008,.007,.40);
+      for(const y of [.831,1.207])for(const dz of [-.23,.23]){
+        b.disk(0x808581,x+.185,y,z+dz,.016,.009,.025,0,0,Math.PI/2);
       }
     }
     b.surface('grille',0x202728,x,1.285,z-.059,.263,.017,.310);
@@ -249,28 +271,46 @@ export function addBedroomComputer(b,rig,view,modeColor,caseOpen=false,{caseOnly
     for(let i=0;i<4;i++)b.surface('powder',0x4d5654,x,1.004-i*.028,z-.285,.168,.013,.012);
     if(rig)b.led(power,x-.084,1.092,z-.294,.014,.025,.006);
     b.decal?.('case-io',x,1.310,z+.225,.220,.028,-Math.PI/2);
+    rearPanel(b,x,z);
     if(caseOnly)return;
   }
-  const mx=-.392;
-  b.surface('rubber',0x292d2c,mx,.756,z+.015,.38,.034,.235);
-  b.surface('powder',0x333936,mx,.927,z-.039,.062,.322,.081);
-  skin('plastic',0x272c2d,mx,1.147,z+.049,.705,.422,.067,-.09);
-  if(display!=='off'){
-    b.decal?.(display==='working'&&rig.mode==='mine'?'home-console':'bench-screen',mx,1.151,z+.086,.654,.352,-.09);
-    b.led(display==='diagnostic'?0xe9aa5d:0x9bd5b7,mx+.275,1.152,z+.093,.014,.013,.003);
-    if(running)b.decal?.('screen-bounce',-.38,.735,z+.224,.77,.49,-Math.PI/2);
-  }else b.surface('glass',0x304147,mx,1.151,z+.086,.657,.354,.009,-.09);
+  const mx=-.392,{w=.654,h=.352,trim=.025,color=0x272c2d,stand=0}=monitor??{};
+  const chin=1.151-h*.5-.012;
+  if(stand===0)skin('rubber',color,mx,.749,z+.015,.38,.034,.235);
+  else if(stand===1)b.disk(color,mx,.748,z,.245,.028,.245);
+  else for(const sign of [-1,1])skin('brushed',color,mx+sign*.109,.746,z+.031,.278,.023,.042,0,-sign*.55);
+  b.surface('brushed',color,mx,.952,z-.037,.067,.388,.049);
+  skin('plastic',color,mx,1.147,z+.049,w+2*trim,h+2*trim+.012,.067,-.09);
+  b.surface('glass',0x10161c,mx,1.151,z+.086,w,h,.009,-.09);
+  b.surface('powder',color,mx,chin,z+.086+h*.045,w+trim,.017,.01,-.09);
+  if(display!=='off')b.led(display==='diagnostic'?0xe9aa5d:0x9bd5b7,mx+w*.42,chin,z+.093+h*.045,.014,.004,.003);
+  for(let i=0;i<3;i++)b.surface('brushed',0x9ca5a5,mx-.012+i*.012,chin,z+.092+h*.045,.008,.006,.003);
   b.surface('plastic',0x394040,-.359,.766,z+.42,.56,.035,.160);
-  if(b.decal)b.decal('keyboard-top',-.359,.786,z+.417,.522,.139,-Math.PI/2);
-  b.surface('plastic',0x3e4441,-.359,.787,z+.468,.221,.006,.025);
-  skin('plastic',0x3e4543,.084,.783,z+.414,.085,.057,.124);
+  for(let row=0;row<5;row++){
+    for(let col=0;col<18;col++){
+      const space=row===4&&col===4;
+      if(row===4&&col>4&&col<11)continue;
+      const tint=row===0&&col===0?0xba6849:col===17&&row===2?0x478e90:col<2||col>13?0x566268:0x889194;
+      b.surface('plastic',tint,-.606+(col+(space?3:0))*.029,.791,z+.36+row*.029,space?.199:.026,.016,.025);
+    }
+  }
+  if(b.oval){
+    b.oval(0x202728,.084,.765,z+.414,.083,.05,.128);
+    b.oval(0x454e52,.084,.774,z+.421,.082,.054,.116);
+  }else skin('plastic',0x262b30,.084,.775,z+.414,.085,.057,.124);
+  for(const dx of [-.017,.017])skin('plastic',0x51585a,.084+dx,.789,z+.388,.032,.011,.058,-.29);
+  b.disk(0x15191b,.084,.795,z+.393,.024,.009,.024,0,0,Math.PI/2);
   b.surface('rubber',0x524b46,.089,.736,z+.406,.165,.010,.195);
-  if(!peripheralsOnly)cable(b,0x29302e,.010,[[mx,.91,z-.089],[mx,.755,z-.222],[-.17,.750,z-.335],[.10,.752,z-.343],[.24,.963,z-.287]]);
-  if(!peripheralsOnly)cable(b,0x32322d,.013,[[.419,.852,z-.287],[.439,.771,z-.361],[.579,.738,z-.473],[.739,.637,z-.476],[.753,.335,z-.474],[.743,.332,-1.233]]);
+  if(!peripheralsOnly){
+    b.surface('rubber',0x23292c,mx,.91,z-.078,.032,.023,.047);
+    b.surface('rubber',0x292d31,x-.067,.954,z-.322,.038,.018,.042);
+    cable(b,0x29302e,.010,[[mx,.91,z-.1],[mx,.88,z-.154],[mx,.785,z-.20],[-.35,.746,z-.263],[-.17,.738,z-.335],[.10,.738,z-.383],[.19,.756,z-.405],[.24,.815,z-.41],[.253,.921,z-.394],[.253,.954,z-.363],[.253,.954,z-.342]]);
+  }
+  if(!peripheralsOnly)cable(b,0x32322d,.013,[[.387,.85,z-.332],[.387,.85,z-.378],[.399,.833,z-.402],[.439,.771,z-.435],[.579,.738,z-.494],[.69,.735,z-.538],[.739,.694,z-.551],[.753,.435,z-.548],[.753,.335,z-.474],[.743,.332,-1.233]]);
   if(!peripheralsOnly)b.contact?.(x,z,.56,.61,.739);
 }
 
-function rugAndDresser(b){
+function rug(b){
   const x=1.75,z=1.405;
   b.surface('paint',0x9a8d7f,x,.016,z,1.66,.022,2.13);
   b.surface('paint',0xa79986,x,.028,z,1.59,.009,1.98);
@@ -278,7 +318,15 @@ function rugAndDresser(b){
   for(let i=0;i<20;i++)for(const dz of [-1.081,1.081]){
     b.surface('rubber',0xab9d86,x-.754+i*.078,.026,z+dz,.015,.008,.078);
   }
+}
+function dresser(b){
   const dresserX=2.75,dresserZ=-2.49;
+  b.disk(0xbc7554,2.18,.995,dresserZ,.21,.19,.21);
+  b.disk(0x513b2c,2.18,1.095,dresserZ,.185,.012,.185);
+  for(let i=0;i<9;i++){
+    const a=i*2.4;
+    (b.skin??b.surface)('paint',i%2?0x427357:0x729459,2.18+.075*Math.cos(a),1.175+i*.009,dresserZ+.075*Math.sin(a),.067,.24,.037,.58,a,.28);
+  }
   b.contact?.(dresserX,dresserZ,1.63,.93);
   b.surface('wood',warmOak,dresserX,.460,dresserZ,1.46,.777,.679);
   b.surface('wood',oak,dresserX,.864,dresserZ,1.510,.071,.725);
@@ -291,13 +339,11 @@ function rugAndDresser(b){
   b.surface('rubber',0xb1a389,3.182,.963,dresserZ-.048,.188,.107,.177);
 }
 
-export function createBedroom(parts,label){
+export function createBedroom(parts,label,place=(_,draw)=>draw()){
   const b=parts();
   floor(b);
   walls(b);
-  bed(b);
-  desk(b);
-  rugAndDresser(b);
+  for(const [key,draw] of Object.entries({bed,desk,stand:nightstand,rug,dresser}))place(key,()=>draw(b),b);
   return b.build();
 }
 

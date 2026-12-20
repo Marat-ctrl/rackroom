@@ -6,6 +6,12 @@ const sounds=Object.freeze({
 });
 export function createRackAudio({Context=globalThis.AudioContext??globalThis.webkitAudioContext}={}){
   let enabled=false,paused=false,context=null,fan=null;
+  let master=null,level=1;
+  function setVolume(percent){
+    if(!Number.isFinite(percent))return;
+    level=Math.max(0,Math.min(100,percent))/100;
+    if(master)master.gain.setValueAtTime(level,context.currentTime);
+  }
   const voices=new Set();
   function setFan(on,mode='normal'){
     if(!on||!enabled||paused||!context||context.state!=='running'){
@@ -19,7 +25,7 @@ export function createRackAudio({Context=globalThis.AudioContext??globalThis.web
     const osc=context.createOscillator(),gain=context.createGain();
     osc.type='triangle';osc.frequency.value=mode==='test'?112:73;
     const at=context.currentTime;gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(.008,at+.28);
-    osc.connect(gain);gain.connect(context.destination);osc.start();fan={osc,gain,mode};
+    osc.connect(gain);gain.connect(master);osc.start();fan={osc,gain,mode};
   }
   function silence(){
     setFan(false);
@@ -41,6 +47,11 @@ export function createRackAudio({Context=globalThis.AudioContext??globalThis.web
     if(!enabled||!Context)return false;
     try{
       context??=new Context();
+      if(!master){
+        master=context.createGain();
+        master.gain.setValueAtTime(level,context.currentTime);
+        master.connect(context.destination);
+      }
       if(context.state==='suspended')await context.resume();
       return enabled&&context.state==='running';
     }catch{return false;}
@@ -59,7 +70,7 @@ export function createRackAudio({Context=globalThis.AudioContext??globalThis.web
       gain.gain.setValueAtTime(.0001,start);
       gain.gain.exponentialRampToValueAtTime(volume,start+.026);
       gain.gain.exponentialRampToValueAtTime(.0001,end);
-      osc.connect(gain);gain.connect(context.destination);
+      osc.connect(gain);gain.connect(master);
       voices.add(voice);
       osc.onended=()=>{
         if(!voices.delete(voice))return;
@@ -71,8 +82,9 @@ export function createRackAudio({Context=globalThis.AudioContext??globalThis.web
   }
   function dispose(){
     silence();
+    master?.disconnect();master=null;
     if(context){void context.close().catch(()=>{});context=null;}
     enabled=false;
   }
-  return {setEnabled,setPaused,unlock,play,setFan,dispose};
+  return {setVolume,setEnabled,setPaused,unlock,play,setFan,dispose};
 }
