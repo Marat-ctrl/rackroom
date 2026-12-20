@@ -1,3 +1,4 @@
+import {mountOS} from './rack-os.mjs';
 import {benchPage} from './bench-ui.mjs';
 import {upgradePreviewPage} from './upgrade-preview-ui.mjs';
 import {categoryShortcut} from './interface-art.mjs';
@@ -20,7 +21,7 @@ const notices={shopCheckout:'Заказ оформлен. Срок и стату
   shopCancel:'Остаток заказа отменён.',shopWatch:'Список отслеживания обновлён.',bankOpen:'Счёт открыт.',bankTransfer:'Деньги переведены.',
   bankCredit:'Кредитный лимит открыт. Деньги доступны только для покупок.',bankRepay:'Платёж зачислен.',providerCancel:'Заявка отменена.',providerDisconnect:'Подключение изменено.',worldCasinoPlay:'Раунд завершён.'};
 
-export function attachInternet(dialog,{game,act,compatibility,sell,openClient,openUsedGpu,openGuide,openBenchCooling,notify,update}){
+export function attachInternet(dialog,{game,act,compatibility,sell,openClient,openUsedGpu,openGuide,openBenchCooling,notify,update,manage}){
   const area=dialog.querySelector('.net-page'), tabBar=dialog.querySelector('.net-tabs'), bar=dialog.querySelector('.net-bookmarks'),
     address=dialog.querySelector('.net-address'), feedback=dialog.querySelector('.net-feedback');
   let visits=['home'], cursor=0, last='', paintedPage='', selection={}, returnFocus=null, lastStore='retail',wiki={query:'',article:null,partId:null,partPage:0},bench={},upgrade={};
@@ -61,8 +62,12 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
       else if(field.tagName!=='SELECT'||Array.from(field.options).some(o=>o.value===value&&!o.disabled))field.value=value;
     }
   }
+  const os=mountOS(dialog,game,navigate,id=>{
+    wiki={query:'',article:null,partId:id,partPage:0};navigate('wiki');area.scrollTop=0;
+  },manage);
   function render(force=false){
     if(!dialog.open)return;
+    os.tick();
     const g=game(), key=page(), bookmarks=g.net.bookmarks;
     const unread=g.net.world.inbox.filter(x=>!x.read).length, hidden=g.net.world.casino.hidden;
     address.textContent='rackroom.local / '+menu[key];
@@ -224,12 +229,13 @@ export function attachInternet(dialog,{game,act,compatibility,sell,openClient,op
     if(event.target.matches('select[name=account]')&&shops.includes(page()))storeView(page()).account=event.target.value;
   });
   dialog.addEventListener('close',()=>{feedback.textContent='';returnFocus?.focus();returnFocus=null;update();});
-  return {render,reset(){drafts.clear();scrollPositions.clear();selection={};visits=['home'];cursor=0;paintedPage='';lastStore='retail';wiki={query:'',article:null,partId:null,partPage:0};bench={};upgrade={};if(dialog.open)dialog.close();},open(key,trigger,{query,rigId,partId}={}){
+  return {render,reset(){os.reset();drafts.clear();scrollPositions.clear();selection={};visits=['home'];cursor=0;paintedPage='';lastStore='retail';wiki={query:'',article:null,partId:null,partPage:0};bench={};upgrade={};if(dialog.open)dialog.close();},open(key,trigger,{query,rigId,partId}={}){
     if(game().scenario||game().challenge){notify('Интернет отключён в этом испытании.',true);return;}
     if(!dialog.open){returnFocus=trigger;dialog.showModal();}
     if(key&&shops.includes(key)&&typeof query==='string'){const target=storeView(key);target.query=query.slice(0,70);target.page=0;target.category='';target.compatible=false;}
     if(key==='wiki'&&typeof partId==='string')wiki={query:'',article:null,partId:partId.slice(0,85),partPage:0};
     if(key==='bench'&&Number.isSafeInteger(rigId))bench={...bench,selectedId:rigId,reportId:null};
-    if(key)navigate(key);else render(true);
+    os.show(['desktop','control'].includes(key)?key:'resume');
+    if(key&&!['desktop','control'].includes(key))navigate(key);else render(true);
   }};
 }

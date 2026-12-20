@@ -421,8 +421,24 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
   function matchingAccess(target){
     return physicalAccess?.id===target.id&&physicalAccess?.kind===target.kind&&physicalAccess.room===target.room;
   }
+  function monitor(){
+    if(stage)return null;
+    return {kind:'monitor',id:'rackos',room:roomIndex,x:bedroom?-.392:1.08,z:bedroom?-.714:-3.382,
+      y:bedroom?.96:.93,height:.38,halfWidth:.35,halfDepth:.052,yaw:0,walkHint:'E · Открыть RackOS'};
+  }
+  function monitorAt(event){
+    const m=monitor();
+    if(!m||camera.position.z<m.z)return false;
+    setPointerRay(event);
+    return !!hitArea(ray.ray,m,nudge);
+  }
   function checkNearby(){
-    const target=walkActive?nearbyEquipment(walker,walkYaw,accessCandidates,walkBlocks):null;
+    let target=walkActive?nearbyEquipment(walker,walkYaw,accessCandidates,walkBlocks):null;
+    const m=walkActive&&monitor();
+    if(m){
+      const dx=m.x-walker.x,dz=m.z-walker.z,d=Math.hypot(dx,dz);
+      if(d<1.65&&dz<0&&dx*Math.sin(walkYaw)-dz*Math.cos(walkYaw)>.965*d)target=m;
+    }
     nearby=target?{...target,access:matchingAccess(target)&&(target.kind!=='rack'||physicalAccess.side===target.side)}:null;
     if(nearby?.kind==='rack'&&walkMode==='third'){
       if(!rackStatusCache.has(nearby.id))rackStatusCache.set(nearby.id,rackWalkStatus(nearby.id,displayForWalk,walkIssues));
@@ -463,6 +479,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
     if(!walkActive||viewSuspended)return false;
     const target=checkNearby();
     if(!target)return false;
+    if(target.kind==='monitor'){graphics.onMonitor?.();return true;}
     if(target.issue){
       graphics.onInteract?.({...target,diagnostics:true});
       return true;
@@ -641,7 +658,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       buildControls.onFreeHover?.(point);
       return;
     }
-    const overDelivery=deliveryAt(event);
+    const overDelivery=deliveryAt(event)||monitorAt(event);
     const cursor=overDelivery?'pointer':'grab';
     if(renderer.domElement.style.cursor!==cursor)renderer.domElement.style.cursor=cursor;
     if(!buildControls.onTileHover)return;
@@ -694,6 +711,7 @@ export function createRoom(container,onPick,onWalk=()=>{},graphics={}){
       renderer.domElement.style.cursor='grab';
       return;
     }
+    if(monitorAt(event)){graphics.onMonitor?.();return;}
     const slot=tileAt(event);
     if(slot===null) return;
     const unit=unitsBySlot.get(slot);

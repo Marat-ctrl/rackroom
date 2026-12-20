@@ -11,7 +11,8 @@ const illustrated=await Promise.all(['hardware','sites','services'].map(async na
 const [artStyles,guideStyles,benchStyles,upgradeStyles,achievementStyles,wiki26Styles,catalog26Styles]=await Promise.all(['public/interface-24.css','public/wiki-24.css','public/bench-25.css','public/upgrade-25.css','public/achievements-25.css','public/wiki-26.css','public/catalog-26.css'].map(p=>
   readFile(p,'utf8').catch(error=>{if(error.code!=='ENOENT')throw error;return '';})));
 const css=[baseCss,workshopCss,netCss,frontCss,introCss,netRefreshCss,controlsCss,hudCss,modelsCss,internetCss,artStyles,guideStyles,benchStyles,upgradeStyles,achievementStyles,wiki26Styles,catalog26Styles,...illustrated].join('\n');
+const media=await Promise.all([0,1].map(async i=>'<meta id="film-'+i+'" content="data:video/mp4;base64,'+(await readFile('public/media/'+i+'.mp4')).toString('base64')+'">'));
 const out=process.env.RACKROOM_BUILD_DIR??'dist';
 await mkdir(out,{recursive:true});
-await writeFile(out+'/Rackroom.html',layout.replace('<link rel="stylesheet" href="rackroom.css">',()=>'<style>'+css+'</style>').replace('<script src="rackroom.js" defer></script>',()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>'));
+await writeFile(out+'/Rackroom.html',layout.replace('</head>',()=>media.join('')+'</head>').replace('<link rel="stylesheet" href="rackroom.css">',()=>'<style>'+css+'</style>').replace('<script src="rackroom.js" defer></script>',()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>'));
 await copyFile('node_modules/three/LICENSE',out+'/Three.js-LICENSE.txt');

@@ -15,3 +15,7 @@ screenshots/*
 !screenshots/chrome-2.6/
 
 /node_modules
+!screenshots/rackos/
+desktop/Rackroom.iconset/
+dist/Rackroom-darwin-*/
+*.app/

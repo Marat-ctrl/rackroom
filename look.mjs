@@ -172,11 +172,23 @@ export function getSurface(kind) {
     material=new Material({
       color:0xffffff, roughness:recipe.bump?1:recipe.rough, metalness:recipe.metal,
       envMapIntensity:kind==='concrete'||kind==='cardboard'||kind==='cloth'?.47:.79,
-      ...(pattern==='brushed'?{anisotropy:.31,anisotropyRotation:Math.PI*.5}:{}),
+      ...(pattern==='brushed'?{anisotropy:.42,anisotropyRotation:Math.PI*.5}:{}),
       ...(kind==='grille'?{alphaTest:.46,side:THREE.DoubleSide,forceSinglePass:true}:{}),
       ...authoredMaps(kind,recipe),
     });
   }
+  // Reduce indirect skylight on downward faces and near floor junctions.
+  if(kind!=='glass')material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      float upFacing = dot(normal, viewMatrix[1].xyz);
+      float floorHeight = cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz);
+      float junction = (1.0 - smoothstep(0.0, 0.32, floorHeight)) * (1.0 - abs(upFacing));
+      float skyAccess = 1.0 - 0.24 * max(-upFacing, 0.0) - 0.20 * junction;
+      reflectedLight.indirectDiffuse *= skyAccess;
+      reflectedLight.indirectSpecular *= mix(0.7, 1.0, skyAccess);
+    `);
+  };
   material.name='Rackroom '+kind;
   surfaces.set(kind,material);
   return material;
@@ -201,10 +213,10 @@ export function contactMaterial() {
 
 const rooms = {
   bedroom: {
-    base:[.148,.137,.121], sky:0xf4eee2, ground:0x887568, ambient:.86,
-    key:0xfff0d7, keyLevel:1.53, keyPlace:[-3.8,5.7,-.5], fill:0xe9eff5, fillLevel:.59, fillPlace:[4,4,5],
+    base:[.148,.137,.121], sky:0xf4eee2, ground:0x887568, ambient:.76,
+    key:0xfff0d7, keyLevel:1.71, keyPlace:[-3.8,5.7,-.5], fill:0xd9eaff, fillLevel:.59, fillPlace:[4,4,5],
     rim:0xffe6c6, rimLevel:.20, rimPlace:[-3,3,7], exposure:1.06, reflections:.75,
-    shadow:[.47,.026],
+    shadow:[.55,.026],
     panels:[
       {az:-2.06,elev:.62,length:.53,width:.32,strength:1.34,tint:[.83,.92,1]},
       {az:.32,elev:1.02,length:.87,width:.23,strength:.65,tint:[1,.94,.81]},
@@ -273,7 +285,7 @@ export function makeRoomLighting(scene, renderer) {
   key.shadow.mapSize.set(1024,1024);
   key.shadow.normalBias=.026;
   key.shadow.bias=-.00015;
-  key.shadow.radius=2;
+  key.shadow.radius=2.65;
   key.shadow.intensity=.58;
   fill.position.set(-5,5,-4);
   rim.position.set(1,3,-8);

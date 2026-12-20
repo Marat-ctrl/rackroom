@@ -9,7 +9,7 @@
 <header class="mast" inert>
   <div class="brand"><svg viewBox="0 0 34 36" width="31" height="33" fill="none" aria-hidden="true"><path d="M17 2 31 9v18l-14 7-14-7V9l14-7Z M3 9l14 7 14-7 M17 16v18 M3 18l14 7 14-7" stroke="currentColor" stroke-width="1.7"/><path d="M8 13v3m5 0v3m9 6v3m5-6v3" stroke="currentColor" stroke-width="1.5"/></svg><div><strong>Rackroom</strong><small>Симулятор дата-центра</small></div></div>
   <div id="metrics" class="metrics" aria-label="Финансы и нагрузка"></div>
-  <div class="status-rail"><button data-action="openPause" aria-haspopup="dialog" aria-controls="front-screen" aria-keyshortcuts="Escape">Меню</button><button data-action="internet" aria-haspopup="dialog" aria-controls="internet">Интернет</button><button id="supply-shortcut" data-action="powerAlert" hidden></button><button data-action="toggleInspector" aria-controls="inspector" aria-expanded="true" aria-keyshortcuts="I">Скрыть панель</button></div>
+  <div class="status-rail"><button data-action="openPause" aria-haspopup="dialog" aria-controls="front-screen" aria-keyshortcuts="Escape">Меню</button><button data-action="internet" aria-haspopup="dialog" aria-controls="internet" data-key="desktop" title="Открыть рабочий стол и интернет">RackOS</button><button id="supply-shortcut" data-action="powerAlert" hidden></button><button data-action="toggleInspector" aria-controls="inspector" aria-expanded="true" aria-keyshortcuts="I">Скрыть панель</button></div>
   <div class="clock"><small id="game-clock"></small><div class="speeds" aria-label="Скорость симуляции"><button data-speed="0" aria-label="Пауза">Ⅱ</button><button data-speed="1">×1</button><button data-speed="2">×2</button><button data-speed="4">×4</button></div></div>
 </header>
 <main inert>
@@ -26,7 +26,7 @@
   </div>
   <output id="free-placement-status" role="status" hidden></output>
   <button type="button" data-action="walkUse" id="walk-nearby" hidden></button>
-  <div class="camera-note">Тяни, чтобы повернуть · правая кнопка: сдвиг · прокрутка: зум</div>
+  <div class="camera-note">Монитор · RackOS — клик или E в прогулке · Тяни, чтобы повернуть · правая кнопка: сдвиг · прокрутка: зум</div>
   </div>
   <output id="message" aria-live="polite"></output>
 </section>
@@ -41,7 +41,8 @@
   <section class="front-shell front-pane front-loading"><h1 id="front-title">Rackroom</h1><p role="status">Запускаю игру</p></section>
 </section>
 <dialog id="dialog"><form method="dialog" class="dialog-top"><h2 id="dialog-title">Журнал и сохранения</h2><button aria-label="Закрыть">✕</button></form><div id="dialog-body"></div></dialog>
-<dialog id="internet" class="net-shell" aria-label="Внутриигровой интернет">
+<dialog id="internet" class="net-shell" aria-label="RackOS и внутриигровой интернет">
+  <output id="os-toast" hidden></output>
   <header class="net-head"><b>Интернет</b><button type="button" data-net-action="netBack" aria-label="Назад">←</button><button type="button" data-net-action="netForward" aria-label="Вперёд">→</button><button type="button" data-net-action="netHome">Старт</button><span class="net-address"></span><button type="button" data-net-action="netBookmark" aria-label="Закладка">☆</button><button type="button" data-net-action="netBookmarks" aria-controls="net-bookmarks" aria-expanded="false">Закладки</button><div class="speeds" aria-label="Скорость симуляции"><button type="button" data-net-speed="0" aria-label="Пауза">Ⅱ</button><button type="button" data-net-speed="1">×1</button><button type="button" data-net-speed="2">×2</button><button type="button" data-net-speed="4">×4</button></div><button type="button" data-net-action="netClose" aria-label="Закрыть интернет">✕</button></header>
   <nav class="net-tabs" aria-label="Сайты"></nav>
   <nav id="net-bookmarks" class="net-bookmarks" aria-label="Закладки" hidden></nav>

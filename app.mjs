@@ -427,10 +427,16 @@ try{eco=localStorage.getItem(graphicsKey)==='eco';}catch{}
 try{const settings=JSON.parse(localStorage.getItem(interfaceKey)??'{}');inspectorOpen=settings.inspectorOpen!==false;glass=settings.glass!==false;theme=['light','dark'].includes(settings.theme)?settings.theme:'system';sound=settings.sound===true;tipsForNew=settings.tipsForNew!==false;}catch{}
 function saveInterface(){try{localStorage.setItem(interfaceKey,JSON.stringify({inspectorOpen,glass,theme,sound,tipsForNew}));}catch{}}
 function revealInspector(){inspectorOpen=true;}
+function showControls(){
+  if(window.rackWeb&&!g.scenario&&!g.challenge&&!front&&!$('internet').open&&!$('dialog').open)
+    internet.open('control',document.querySelector('[data-action=toggleInspector]'));
+}
 function notify(text, error=false){
   clearTimeout(messageTimer);
+  const toast=$('os-toast');
+  if(toast&&$('internet').open){toast.textContent=text;toast.hidden=false}
   const el=$('message');el.textContent=text;el.className=error?'show error':'show';
-  messageTimer=setTimeout(()=>{el.className='';},4400);
+  messageTimer=setTimeout(()=>{if(toast)toast.hidden=true;el.className='';},4400);
 }
 function save(){
   if(corruptSave||!activeRun)return;
@@ -443,7 +449,7 @@ function save(){
   catch(error){if(!saveError){console.warn('Rackroom: локальное сохранение недоступно.',error);notify('Браузер заблокировал автосохранение. Экспортируй JSON.',true);}saveError=true;}
 }
 const internet=attachInternet($('internet'),{
-  game:()=>g,
+  game:()=>g,manage:()=>{revealInspector();render(true);},
   act:(action,args)=>{const reason=dispatch(g,action,args);if(!reason)save();return reason;},
   compatibility:id=>workshopCompatibility(workshopView,id),
   sell:()=>{revealInspector();tab='workbench';workshopView.mode='stock';render(true);},
@@ -492,6 +498,7 @@ function openDelivery({phase}={}){
     else if(use('usedGpuInstall',{})){selectedId=g.usedGpu.rigId;audio.play('install');}
   }else room3d?.focusDelivery();
   render(true);
+  showControls();
   $('panel').querySelector('.used-gpu')?.scrollIntoView({block:'nearest'});
 }
 function paintScene(){
@@ -499,7 +506,7 @@ function paintScene(){
     const rig=g.rigs.find(r=>r.id===id&&r.room===g.room);
     if(!rig)return;
     selectedId=rig.id;selectedU=rig.u;yard.selected=rig.rack;yard.slot=cell;tab='shop';revealInspector();
-    render(true);
+    render(true);showControls();
   }:null;
   const trial=tab==='floorPlan'&&planDraft?previewFloorPlan(g,editArgs()):null;
   const size=freePlace?placementFootprint(freePlace.type,freePlace.kind):null;
@@ -513,7 +520,7 @@ function paintScene(){
 function readSlot(i){
   if(isHall(g)){chooseTile(i);return;}
   const rig=g.rigs.find(r=>r.room===g.room&&r.slot===i);
-  slot=i;selectedId=rig?.id??null;revealInspector();tab='shop';render(true);
+  slot=i;selectedId=rig?.id??null;revealInspector();tab='shop';render(true);showControls();
 }
 function createRenderer(){
   return createRoom($('stage'),(id,cell)=>readSlot(cell),(walking,mode)=>{
@@ -526,7 +533,7 @@ function createRenderer(){
     document.querySelector('.camera-note').textContent=walking?'WASD или стрелки: ходьба · Shift: бег · тяни мышью: обзор'+
       (mode==='third'?' · колесо: расстояние':'')+' · Esc: выйти':
       'Тяни, чтобы повернуть · правая кнопка: сдвиг · прокрутка: зум';
-  },{onNearby:nearWork,onInteract:interactWork,onFrame:()=>frameReady?.(),onLost:lostGraphics,onRestored:restoredGraphics,onError:error=>{
+  },{onNearby:nearWork,onMonitor:()=>internet.open("desktop",document.querySelector(".status-rail [data-action=internet]")),onInteract:interactWork,onFrame:()=>frameReady?.(),onLost:lostGraphics,onRestored:restoredGraphics,onError:error=>{
     if(frameFailure)frameFailure(error);
     else if(activeRun){retryRun={next:g,commit:false,startSpeed:speed};showFront('error',{error:'Ошибка отрисовки. Прогресс не изменён.'});}
   }});
@@ -802,8 +809,11 @@ new ResizeObserver(()=>{
 function render(force=false){
   hudRooms=new Map();
   const load=roomLoad(g);
+  const osPrimary=!!window.rackWeb&&!g.scenario&&!g.challenge;
+  const scenePanel=!!(freePlace||yard.kind||yard.moving||['walkService','alertDesk','freeBuild','build','floorPlan'].includes(tab));
+  document.body.classList.toggle('os-primary',osPrimary&&!scenePanel);
   $('inspector').hidden=!inspectorOpen;
-  document.querySelector('main').classList.toggle('canvas-only',!inspectorOpen);
+  document.querySelector('main').classList.toggle('canvas-only',!inspectorOpen||(osPrimary&&!scenePanel));
   document.body.classList.toggle('glass',glass);
   document.body.classList.toggle('eco',eco);
   document.documentElement.dataset.theme=theme;
@@ -812,6 +822,7 @@ function render(force=false){
   for(const node of document.querySelectorAll('[data-action=internet]'))node.disabled=unavailable;
   const visibility=document.querySelector('[data-action=toggleInspector]');
   visibility.setAttribute('aria-expanded',String(inspectorOpen));visibility.textContent=inspectorOpen?'Скрыть панель':'Показать панель';
+  if(osPrimary&&!scenePanel)visibility.textContent='Управление';
   const finish=document.querySelector('[data-action=glass]');
   finish.setAttribute('aria-pressed',String(glass));finish.textContent='Стекло: '+(glass?'вкл.':'выкл.');
   hudIssues=(isHall(g)||isBedroom(g))?rackroomNotices(g,isHall(g)?diagnostics(g.room):{}):[];
@@ -895,8 +906,9 @@ document.addEventListener('click',async e=>{
   if(target.dataset.frontAction){void handleFront(target.dataset.frontAction,target.dataset.key,target);return;}
   if(front&&!target.closest('#dialog'))return;
   if(sound)void audio.unlock();
-  if(target.closest('#internet')&&target.dataset.netSpeed===undefined)return;
+  if(target.closest('#internet')&&!target.closest('#inspector,.control-nav')&&target.dataset.netSpeed===undefined)return;
   const ds=target.dataset, act=ds.action, key=ds.key, selected=g.rigs.find(r=>r.id===selectedId);
+  if(target.closest('#internet #inspector')&&['unitKind','beginMove','freeChooseRig','freeChooseUnit','freeWorkshopStart','freeMoveRig','freeMoveUnit'].includes(act))$('internet').close();
   if(ds.speed!==undefined||ds.netSpeed!==undefined){speed=+(ds.netSpeed??ds.speed);lastTime=performance.now();frameCarry=0;}
   if(ds.view)view=ds.view;
   if(ds.tab){clearFree();revealInspector();metricsFocus=null;tab=ds.tab==='build'&&!isHall(g)?'freeBuild':ds.tab;$('panel').scrollTop=0;}
@@ -974,6 +986,7 @@ document.addEventListener('click',async e=>{
       const chosen=g.rigs.find(r=>r.room===g.room);
       if(chosen){selectedId=chosen.id;slot=chosen.slot;}
       render(true);
+      if(window.rackWeb&&!g.scenario&&!g.challenge)internet.open('control',$('instructions'));
       const target=!chosen?'buy':!g.marks.mined?'toggleMining':g.marks.sold&&g.cash>=garagePrice?'garage':g.btc>=1e-8?'sellCoins':'swap';
       queueMicrotask(()=>{
         const panel=$('panel'), control=panel.querySelector('[data-action='+target+']');
@@ -996,7 +1009,7 @@ document.addEventListener('click',async e=>{
       try{localStorage.setItem(graphicsKey,eco?'eco':'standard');}catch(error){console.warn('Rackroom: настройка графики останется только до закрытия страницы.',error);}
       break;
     case 'openStorage':case 'selectStorage':workshopStorageRig=+key;workshopTarget=null;tab='storageDesk';break;
-    case 'toggleInspector':inspectorOpen=!inspectorOpen;saveInterface();break;
+    case 'toggleInspector':if(document.body.classList.contains('os-primary')){internet.open('control',target);return}inspectorOpen=!inspectorOpen;saveInterface();break;
     case 'glass':glass=!glass;saveInterface();break;
     case 'switch': clearFree();revealInspector();tab=key;$('panel').scrollTop=0;break;
     case 'buy':{
@@ -1279,7 +1292,7 @@ document.addEventListener('click',async e=>{
     case 'loan':
       if(await confirmGame('Взять '+money(loanTerms.principal)+'? Возврат '+money(loanTerms.principal*(1+loanTerms.rate))+' через '+loanTerms.duration+' игровых часов.'))use('loan',{},'Кредит зачислен.');break;
     case 'repay':use('repay',{},'Оплата проведена.');break;
-    case 'journal': journal();break;
+    case 'journal': if($('internet').open)$('internet').close();journal();break;
     case 'export':
       downloadSave(activeRun?encode(g):saved.raw,g.challenge?'Rackroom-'+g.challenge.id+'.json':g.scenario?'Rackroom-old-hall.json':'Rackroom-save.json');break;
     case 'import': $('import-file').click();break;
@@ -1290,6 +1303,7 @@ document.addEventListener('click',async e=>{
       save();$('dialog').close();checkSaves();showFront('confirm',{back:'pause'});return;
   }
   render(true);
+  if(act==='hudMetric'||act==='garage'||act==='openDispatch')showControls();
 });
 $('import-file').addEventListener('change',async e=>{
   const file=e.target.files[0];e.target.value=''; if(!file)return;
@@ -1305,7 +1319,7 @@ $('import-file').addEventListener('change',async e=>{
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.frontSetting){setFrontOption(el);return;}
-  if(el.closest('#internet'))return;
+  if(el.closest('#internet')&&!el.closest('#inspector'))return;
   if(el.id==='free-zone'){if(freePlace)freePlace.zone=Number(el.value);return;}
   if(el.id==='theme-choice'){theme=el.value;saveInterface();render(true);return;}
   if(el.hasAttribute('data-workshop-target')){workshopTarget=+el.value||null;render(true);return;}
@@ -1361,7 +1375,7 @@ document.addEventListener('keydown',e=>{
     if(e.code==='Space'&&!e.repeat&&!e.target.closest('button,input,select,textarea')){e.preventDefault();speed=speed?0:1;render(true);}
     return;
   }
-  if(e.code==='KeyI'&&!e.repeat&&!e.target.closest('input,select,dialog')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();inspectorOpen=!inspectorOpen;saveInterface();render(true);return;}
+  if(e.code==='KeyI'&&!e.repeat&&!e.target.closest('input,select,dialog')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();document.querySelector('[data-action=toggleInspector]').click();return;}
   if(e.defaultPrevented||e.target.closest('[data-game-controls]'))return;
   if(freePlace&&!e.target.closest('input,select,dialog')&&!e.ctrlKey&&!e.metaKey){
     if(e.code==='Escape'){e.preventDefault();clearFree();render(true);return;}
