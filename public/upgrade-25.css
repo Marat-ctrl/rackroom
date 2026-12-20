@@ -1,0 +1,8 @@
+.upgrade-part{display:grid;grid-template-columns:clamp(74px,18vw,148px) minmax(0,1fr);gap:12px;align-items:center}
+.upgrade-part .part-art,.upgrade-part .art-product{width:100%;height:auto;max-height:92px;min-height:44px;object-fit:contain;--picture-height:86px}
+.upgrade-part h3,.upgrade-part p{margin-block:3px}
+.net-form.upgrade-form{margin-block:12px;align-items:end}
+.net-form.upgrade-form label{flex:1 1 152px;min-width:0}
+.upgrade-form select{width:100%;min-width:0}
+.upgrade-report .net-table th{min-width:130px}
+.upgrade-change{font-weight:650;margin-block:0 10px}

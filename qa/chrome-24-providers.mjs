@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {chromium} from 'playwright-core';
+
+const [bundle,out='/tmp/rackroom24-isp-evidence']=process.argv.slice(2);
+await mkdir(out,{recursive:true});
+const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+try{
+  const c=await b.newContext({viewport:{width:1510,height:940},offline:true,colorScheme:'dark'});
+  const p=await c.newPage(),errors=[];
+  p.on('pageerror',err=>errors.push(String(err)));
+  p.on('request',req=>{if(/^https?:/.test(req.url()))errors.push(req.url());});
+  await p.goto(pathToFileURL(bundle).href);await p.locator('[data-front-action=new]').click();
+  await p.locator('#front-screen[hidden]').waitFor({state:'attached'});
+  await p.locator('[data-speed="0"]:visible').click();
+  await p.locator('[data-action=internet]:visible').first().click();
+  const providers=p.locator('[data-net-page=providers]:visible').first();
+  await providers.click();
+  const store=p.locator('.provider-plans');
+  assert.match(await store.innerText(),/Контур[\s\S]*Линия[\s\S]*Метроном/);
+  assert.equal(await store.locator('[data-net-action=providerOrder]').count(),6);
+  await p.screenshot({path:out+'/01-isp-offers.jpg',quality:90});
+  await store.locator('form').filter({has:p.locator('[value=loop-300]')}).locator('button').click();
+  await p.getByText('Заявка:',{exact:true}).waitFor();
+  await p.locator('[data-net-speed="4"]').click();
+  await p.getByText('Следующее списание:',{exact:false}).waitFor({timeout:18000});
+  const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('rackroom.save.2')).game);
+  const once=g=>g.ledger.filter(row=>row.label.startsWith('Интернет:')).length===1;
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('rackroom.save.2')).game.systems[0].provider?.active==='loop-300');
+  assert.ok(once(await read()));
+  await p.screenshot({path:out+'/02-isp-active.jpg',quality:90});
+  await p.locator('[data-net-speed="0"]').click();
+  await p.locator('[data-net-action=netClose]').click();
+  await p.reload();await p.locator('[data-front-action=continue]').click();
+  await p.locator('[data-speed="0"]:visible').click();
+  assert.ok(once(await read()));
+  assert.equal((await read()).systems[0].provider.active,'loop-300');
+  assert.deepEqual(errors,[]);
+  await writeFile(out+'/evidence.json',JSON.stringify({browser:b.version(),offline:true,sixPlans:true,activation:true,onePayment:true,reload:true},null,2));
+  console.log('Six tariffs, delayed activation, one payment and active state after reload verified in offline Chrome.');
+}finally{await b.close();}

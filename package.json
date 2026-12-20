@@ -1,0 +1,19 @@
+{
+  "name": "rackroom",
+  "version": "2.6.0",
+  "description": "Локальный 3D-тайкун про майнинг и дата-центры",
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.mjs",
+    "qa:chrome": "node qa/v2-browser.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  },
+  "private": true
+}

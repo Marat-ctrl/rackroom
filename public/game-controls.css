@@ -1,0 +1,87 @@
+.game-controls select:not([multiple]) {
+  appearance:none;
+  -webkit-appearance:none;
+  padding-inline-end:27px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23787f91' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='m2 2 4 4 4-4'/%3E%3C/svg%3E");
+  background-position:right 9px center;
+  background-repeat:no-repeat;
+  background-size:12px 8px;
+  text-overflow:ellipsis;
+  cursor:pointer;
+}
+
+.game-controls select:not([multiple]):disabled {cursor:not-allowed}
+.game-controls select[aria-expanded=true] {border-color:var(--accent)}
+
+.game-select-list {
+  position:fixed;
+  inset:auto;
+  z-index:20;
+  margin:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  padding:4px;
+  border:1px solid var(--edge);
+  border-radius:10px;
+  background:var(--panel);
+  color:var(--fg);
+  box-shadow:0 10px 24px #10141a35;
+  outline:none;
+}
+
+.game-select-option {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-height:34px;
+  padding:7px 9px;
+  border-radius:6px;
+  font-size:13px;
+  line-height:1.28;
+  cursor:pointer;
+}
+
+.game-select-option[aria-disabled=true] {
+  color:var(--muted);
+  cursor:not-allowed;
+}
+
+.game-select-option[data-active],.game-select-option:not([aria-disabled=true]):hover {
+  background:var(--active);
+  color:var(--accent-text);
+}
+
+.game-select-option[aria-selected=true] .game-select-mark {
+  flex:0 0 7px;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--accent);
+}
+
+.game-select-words {min-width:0;overflow-wrap:anywhere}
+.game-select-words small {display:block;margin-top:3px;color:var(--muted);font-size:11px}
+
+dialog.game-confirm {
+  width:min(440px,calc(100% - 24px));
+  height:auto;
+  max-height:calc(100dvh - 24px);
+  margin:auto;
+  padding:20px;
+  border:1px solid var(--edge);
+  border-radius:13px;
+  background:var(--panel);
+  color:var(--fg);
+  box-shadow:0 16px 48px #10141a42;
+}
+
+dialog.game-confirm::backdrop {background:#0b0e1666}
+.game-confirm h2 {margin:0 0 8px;font-size:19px}
+.game-confirm p {margin:0;color:var(--muted);line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}
+.game-confirm-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:7px;margin-top:18px}
+.game-confirm-actions button {min-width:88px;padding:8px 11px;font-size:13px}
+.game-confirm-actions .game-confirm-danger {color:var(--warn);border-color:var(--warn-edge);background:var(--warn-surface)}
+
+body.eco .game-select-list,body.eco dialog.game-confirm {box-shadow:none}

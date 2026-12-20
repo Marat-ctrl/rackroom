@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log
+*.orig
+*.tar.gz
+*.tmp
+after/
+backups/*
+!backups/sim-v1.mjs
+save*.json
+local-saves/
+screenshots/*
+!screenshots/chrome-2.6/
+
+/node_modules

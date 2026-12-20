@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rackroom — Симулятор дата-центра</title>
+<link rel="stylesheet" href="rackroom.css">
+</head>
+<body>
+<header class="mast" inert>
+  <div class="brand"><svg viewBox="0 0 34 36" width="31" height="33" fill="none" aria-hidden="true"><path d="M17 2 31 9v18l-14 7-14-7V9l14-7Z M3 9l14 7 14-7 M17 16v18 M3 18l14 7 14-7" stroke="currentColor" stroke-width="1.7"/><path d="M8 13v3m5 0v3m9 6v3m5-6v3" stroke="currentColor" stroke-width="1.5"/></svg><div><strong>Rackroom</strong><small>Симулятор дата-центра</small></div></div>
+  <div id="metrics" class="metrics" aria-label="Финансы и нагрузка"></div>
+  <div class="status-rail"><button data-action="openPause" aria-haspopup="dialog" aria-controls="front-screen" aria-keyshortcuts="Escape">Меню</button><button data-action="internet" aria-haspopup="dialog" aria-controls="internet">Интернет</button><button id="supply-shortcut" data-action="powerAlert" hidden></button><button data-action="toggleInspector" aria-controls="inspector" aria-expanded="true" aria-keyshortcuts="I">Скрыть панель</button></div>
+  <div class="clock"><small id="game-clock"></small><div class="speeds" aria-label="Скорость симуляции"><button data-speed="0" aria-label="Пауза">Ⅱ</button><button data-speed="1">×1</button><button data-speed="2">×2</button><button data-speed="4">×4</button></div></div>
+</header>
+<main inert>
+<section class="floor" aria-label="План площадки">
+  <div id="stage" class="stage"></div>
+  <div class="site"><div class="address"><span></span><div id="site-code"></div></div><h1 id="site-name"></h1><p id="site-note"></p><div id="room-tabs" class="room-tabs"></div></div>
+  <div id="hud-notices" class="hud-notices" aria-label="События площадки"></div>
+  <div class="stage-footer" id="stage-footer">
+  <div class="stage-info"><div id="instructions" class="instructions"></div>
+  <div id="view-legend" class="view-legend" aria-label="Обозначения слоя"></div></div>
+  <div class="stage-tools">
+    <div class="viewport-menu" aria-label="Управление камерой"><button data-action="inside">Изнутри</button><button data-action="walk" aria-pressed="false">От 1-го лица</button><button data-action="walkThird" aria-pressed="false">От 3-го лица</button><button data-action="inspect">Крупный план</button><button data-action="inspectRear">Сзади</button><button data-action="focus">К стойке</button><button data-action="camera">Сброс</button></div>
+    <div class="views"><div class="seg" aria-label="Слои плана"><button data-view="normal">Общий</button><button data-view="heat">Нагрев</button><button data-view="load">Нагрузка</button><button data-view="mode">Задачи</button><button data-view="infra">Питание</button><button data-view="airflow">Воздух</button><button data-view="network">Сеть</button></div></div>
+  </div>
+  <output id="free-placement-status" role="status" hidden></output>
+  <button type="button" data-action="walkUse" id="walk-nearby" hidden></button>
+  <div class="camera-note">Тяни, чтобы повернуть · правая кнопка: сдвиг · прокрутка: зум</div>
+  </div>
+  <output id="message" aria-live="polite"></output>
+</section>
+<aside id="inspector" class="inspector" aria-label="Панель управления">
+  <nav class="tabs" aria-label="Разделы"><button data-tab="shop">Железо</button><button data-tab="build">Стройка</button><button data-tab="system">Зал</button><button data-tab="business">Бизнес</button></nav>
+  <nav id="business-routes" class="business-routes" aria-label="Разделы бизнеса" hidden></nav>
+  <div id="panel" class="panel"></div>
+  <div class="aside-foot"><label class="theme-choice"><span>Тема</span><select id="theme-choice" aria-label="Цветовая тема"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label><button data-action="glass" aria-pressed="false">Стекло: выкл.</button><button data-action="journal">Журнал и сохранения</button><button data-action="eco" aria-pressed="false">Эко: выкл.</button></div>
+</aside>
+</main>
+<section id="front-screen" role="dialog" aria-modal="true" aria-labelledby="front-title">
+  <section class="front-shell front-pane front-loading"><h1 id="front-title">Rackroom</h1><p role="status">Запускаю игру</p></section>
+</section>
+<dialog id="dialog"><form method="dialog" class="dialog-top"><h2 id="dialog-title">Журнал и сохранения</h2><button aria-label="Закрыть">✕</button></form><div id="dialog-body"></div></dialog>
+<dialog id="internet" class="net-shell" aria-label="Внутриигровой интернет">
+  <header class="net-head"><b>Интернет</b><button type="button" data-net-action="netBack" aria-label="Назад">←</button><button type="button" data-net-action="netForward" aria-label="Вперёд">→</button><button type="button" data-net-action="netHome">Старт</button><span class="net-address"></span><button type="button" data-net-action="netBookmark" aria-label="Закладка">☆</button><button type="button" data-net-action="netBookmarks" aria-controls="net-bookmarks" aria-expanded="false">Закладки</button><div class="speeds" aria-label="Скорость симуляции"><button type="button" data-net-speed="0" aria-label="Пауза">Ⅱ</button><button type="button" data-net-speed="1">×1</button><button type="button" data-net-speed="2">×2</button><button type="button" data-net-speed="4">×4</button></div><button type="button" data-net-action="netClose" aria-label="Закрыть интернет">✕</button></header>
+  <nav class="net-tabs" aria-label="Сайты"></nav>
+  <nav id="net-bookmarks" class="net-bookmarks" aria-label="Закладки" hidden></nav>
+  <p class="net-feedback" role="status"></p><div class="net-page"></div>
+</dialog>
+<input id="import-file" type="file" accept=".json,application/json" hidden>
+<script src="rackroom.js" defer></script>
+</body></html>

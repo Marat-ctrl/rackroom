@@ -1,0 +1,95 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {decode,finance} from '../sim.mjs';
+const [bundle,fixture,out]=process.argv.slice(2);
+await mkdir(out,{recursive:true});
+const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,
+  args:['--disable-background-timer-throttling','--disable-renderer-backgrounding']});
+const seed=await readFile(fixture,'utf8');
+const errors=[];
+try{
+  const c=await b.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1,offline:true,colorScheme:'light',reducedMotion:'reduce'});
+  const p=await c.newPage();
+  p.on('pageerror',err=>errors.push(String(err)));
+  p.on('request',req=>{if(/^https?:/.test(req.url()))errors.push(req.url());});
+  await p.addInitScript(saved=>{
+    if(!sessionStorage.getItem('qa18internet')){localStorage.setItem('rackroom.save.2',saved);sessionStorage.setItem('qa18internet','1');}
+    const set=window.setInterval.bind(window);
+    window.setInterval=(cb,ms,...a)=>ms===125?123456:set(cb,ms,...a);
+  },seed);
+  const read=()=>p.evaluate(()=>localStorage.getItem('rackroom.save.2')).then(decode);
+  const click=selector=>p.locator(selector).click({timeout:4500});
+  const form=key=>p.locator('#internet form[data-net-action='+key+']');
+  const go=key=>click('#internet .net-tabs [data-net-page='+key+']');
+  const run=async(key,amount)=>{
+    await form(key).locator('[name=amount]').fill(String(amount));
+    await form(key).locator('button').click();
+  };
+  const snap=name=>p.screenshot({path:out+'/'+name+'.jpg',quality:90});
+  await p.goto(pathToFileURL(bundle).href);await click('[data-speed="0"]:visible');
+  const origin=decode(seed);
+  assert.ok(origin.rigs.length>=28);
+  assert.ok(origin.contracts.length||origin.models.length);
+  const base=await read();
+  assert.equal(base.cash,origin.cash);
+  assert.deepEqual(base.rigs,origin.rigs);
+  assert.deepEqual(base.contracts,origin.contracts);
+  assert.deepEqual(base.models,origin.models);
+  await click('[data-view=heat]');
+  await snap('hud-heat-light');
+  await p.locator('#theme-choice').selectOption('dark');
+  await click('[data-view=normal]');
+  await snap('hud-dark');
+  await click('[data-action=toggleInspector]');
+  assert.equal(await p.locator('#inspector').isVisible(),false);
+  assert.equal(Math.round((await p.locator('canvas').boundingBox()).width),1920);
+  await click('[data-action=toggleInspector]');
+  await click('[data-action=internet]:visible >> nth=0');
+  await snap('internet-dark');
+  await go('news');assert.equal(await p.locator('.net-page .net-card').count(),3);
+  const nav='#internet .net-head [data-net-action=';
+  await click(nav+'netBack]');assert.match(await p.locator('.net-address').textContent(),/Стартовая/);
+  await click(nav+'netForward]');assert.match(await p.locator('.net-address').textContent(),/Лента/);
+  await click(nav+'netBookmark]');await click(nav+'netBookmarks]');assert.equal(await p.locator('.net-bookmarks [data-net-page=news]').count(),1);
+  await go('casino');
+  const opening=base.cash;
+  const old=await form('worldCasinoDeposit').locator('[name=key]').inputValue();
+  await run('worldCasinoDeposit',5);
+  assert.equal((await read()).net.world.casino.balance,500);
+  await form('worldCasinoDeposit').evaluate((f,stale)=>{f.elements.key.value=stale;f.elements.amount.value='5';f.requestSubmit();},old);
+  assert.equal((await read()).net.world.casino.balance,500);
+  await run('worldCasinoPlay',1);
+  const after=await read(), money=after.net.world.casino.balance/100;
+  assert.equal(after.net.world.casino.rounds.length,1);
+  assert.ok([4,5.98].includes(money));
+  await run('worldCasinoWithdraw',money);
+  const withdrawn=await read();
+  assert.equal(withdrawn.net.world.casino.balance,0);
+  assert.ok(Math.abs(withdrawn.cash-(opening+money-5))<1e-8);
+  assert.ok(Math.abs(finance(withdrawn).cashDrift)<1e-6);
+  await click('[data-net-action=worldCasinoHidden][data-hidden=true]');
+  await go('home');assert.equal(await p.locator('.net-tabs [data-net-page=casino]').count(),0);
+  await p.keyboard.press('Escape');
+  await p.reload();assert.equal(await p.locator('html').getAttribute('data-theme'),'dark');
+  const saved=await read();assert.equal(saved.net.world.casino.hidden,true);
+  assert.equal(saved.net.world.casino.rounds.length,1);
+  await click('[data-action=journal]');
+  await p.locator('#import-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"version":2,"game":null}')});
+  await p.getByText('Файл не загружен. Текущее сохранение не изменилось.').waitFor();
+  assert.equal((await read()).cash,saved.cash);
+  await p.keyboard.press('Escape');
+  await p.evaluate(()=>{document.documentElement.style.zoom='1.25'});
+  await click('[data-action=internet]:visible >> nth=0');
+  const overflow=await p.locator('#internet').evaluate(e=>e.scrollWidth>e.clientWidth+1);
+  assert.equal(overflow,false);
+  await snap('internet-125');
+  await p.keyboard.press('Escape');
+  assert.deepEqual(errors,[]);
+  await writeFile(out+'/evidence.json',JSON.stringify({browser:b.version(),offline:true,legacyDevices:origin.rigs.length,
+    resize1080:true,zoom125:true,malformedImportUnchanged:true,casinoDuplicateBlocked:true,cashDrift:finance(withdrawn).cashDrift,
+    themesPersisted:true,modalKeyboardNavigation:true,newsScenarios:3},null,2));
+  console.log('Chrome: migration, themes, navigation, casino round, stale replay, bad import, offline.');
+  await c.close();
+}finally{await b.close();}

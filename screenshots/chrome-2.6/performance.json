@@ -1,0 +1,54 @@
+{
+  "browser": "159.0.8154.108",
+  "viewport": [
+    1710,
+    1021
+  ],
+  "dpr": 2,
+  "rows": [
+    {
+      "name": "2.5",
+      "mode": "glass",
+      "eco": false,
+      "filter": "blur(12px)",
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+      "ms": 5783.1,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.7
+    },
+    {
+      "name": "2.5",
+      "mode": "glass",
+      "eco": true,
+      "filter": "none",
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+      "ms": 5033.1,
+      "fps": 30,
+      "p50": 33.3,
+      "p95": 33.4
+    },
+    {
+      "name": "2.6",
+      "mode": "glass",
+      "eco": false,
+      "filter": "blur(12px)",
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+      "ms": 5083.1,
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.7
+    },
+    {
+      "name": "2.6",
+      "mode": "glass",
+      "eco": true,
+      "filter": "none",
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+      "ms": 5499.8,
+      "fps": 30,
+      "p50": 33.3,
+      "p95": 33.4
+    }
+  ]
+}

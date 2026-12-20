@@ -1,0 +1,11 @@
+.net-shop-filter{grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));align-items:end;}
+.net-shop-filter>button{width:max-content;}
+.net-shop-filter input[type=number]{width:100%;min-width:0;}
+.part-inspect{display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));gap:7px;}
+.part-inspect figure{margin:0;padding:5px;border:1px solid var(--line);border-radius:8px;}
+.part-inspect figcaption{font-size:10px;overflow-wrap:anywhere;line-height:1.25;}
+.part-inspect img.part-art{display:block;width:100%;height:auto;}
+
+.net-part .net-part-copy{min-width:0}
+.net-part .art-product,.net-part .part-art{display:block;width:100%;max-width:100%;height:auto}
+.net-part strong{line-height:1.24;overflow-wrap:anywhere}

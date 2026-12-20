@@ -1,0 +1,77 @@
+{
+  "mode": "sample",
+  "categories": [
+    {
+      "category": "gpu",
+      "parts": 320,
+      "uniqueGeometry": 320,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "cpu",
+      "parts": 240,
+      "uniqueGeometry": 240,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "ram",
+      "parts": 260,
+      "uniqueGeometry": 260,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "drive",
+      "parts": 240,
+      "uniqueGeometry": 240,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "board",
+      "parts": 220,
+      "uniqueGeometry": 220,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "psu",
+      "parts": 180,
+      "uniqueGeometry": 180,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "cooling",
+      "parts": 180,
+      "uniqueGeometry": 180,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "link",
+      "parts": 160,
+      "uniqueGeometry": 160,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    },
+    {
+      "category": "case",
+      "parts": 200,
+      "uniqueGeometry": 200,
+      "collisions": [],
+      "pages": 1,
+      "illustrated": 18
+    }
+  ]
+}

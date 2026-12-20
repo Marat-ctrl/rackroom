@@ -1,0 +1,42 @@
+{
+  "browser": "159.0.8154.108",
+  "offline": true,
+  "samples": [
+    {
+      "category": "gpu",
+      "clipped": []
+    },
+    {
+      "category": "cpu",
+      "clipped": []
+    },
+    {
+      "category": "ram",
+      "clipped": []
+    },
+    {
+      "category": "drive",
+      "clipped": []
+    },
+    {
+      "category": "board",
+      "clipped": []
+    },
+    {
+      "category": "psu",
+      "clipped": []
+    },
+    {
+      "category": "cooling",
+      "clipped": []
+    },
+    {
+      "category": "link",
+      "clipped": []
+    },
+    {
+      "category": "case",
+      "clipped": []
+    }
+  ]
+}

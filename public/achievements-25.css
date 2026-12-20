@@ -1,0 +1,11 @@
+.achievements > progress{display:block;width:100%;height:8px;accent-color:var(--accent);margin-bottom:10px}
+.achievement-group ul{list-style:none;padding:0;display:grid;gap:7px;margin:6px 0}
+.achievement-card{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:start;gap:9px;padding:8px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.achievement-card.is-earned{border-color:var(--good-edge)}
+.achievement-mark{border:1px solid var(--line);background:var(--field);color:var(--muted);border-radius:8px;width:34px;height:34px;display:grid;place-items:center}
+.achievement-card.is-earned .achievement-mark{background:var(--good-surface);border-color:var(--good-edge);color:var(--green)}
+.achievement-card h4{margin:0;font-size:13px;font-weight:650}
+.achievement-card p{font-size:11px;line-height:1.35;margin:3px 0 5px}
+.achievement-card .achievement-status{color:var(--muted);font-size:10px}
+.achievement-card.is-earned .achievement-status{color:var(--green)}
+.achievement-card .achievement-count{color:var(--fg)}

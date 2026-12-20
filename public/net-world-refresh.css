@@ -1,0 +1,37 @@
+.net-launchpad,.net-bank-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.net-bank-summary .net-card{display:grid;justify-items:start;gap:6px;margin:0}
+.net-bank-summary strong{font-size:clamp(20px,3vw,30px);font-variant-numeric:tabular-nums}
+.net-bank-summary small,.net-recent-orders span{opacity:.76}
+.net-launchpad .net-card{margin:0}
+.net-recent-orders{list-style:none;margin:10px 0;padding:0}
+.net-recent-orders li{display:grid;gap:3px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+.net-recent-orders span{font-size:.875em}
+.net-store-band{display:flex;align-items:center;gap:12px;padding:12px 15px;margin-block:10px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}
+.net-store-band p{margin:4px 0 0}
+.net-store-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:10px;background:#d9e7ef;color:#254659;font-size:23px}
+[data-net-view=used] .net-store-icon{background:#eee3cf;color:#634d2c}
+[data-net-view=wholesale] .net-store-icon{background:#dde7d8;color:#354b30}
+.net-message[data-unread=true]{border-inline-start:3px solid #6a9ca9}
+.net-message h3>.net-pill{display:inline-block;margin-inline-end:4px}
+.net-casino-grid{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+.net-casino-table{display:grid;gap:8px;justify-items:center;padding:16px;border:5px solid #77715e;border-radius:24px;background:#24453e;color:#f2eee3}
+.net-casino-table p{margin:0;font-variant-numeric:tabular-nums}
+.net-casino-hand{display:flex;gap:12px;align-items:flex-end}
+.net-table-card{width:62px;opacity:.76}
+.net-table-card.is-revealed{opacity:1;outline:2px solid #f3e5b6;outline-offset:3px;border-radius:6px}
+.net-table-red{color:#8e3537}.net-table-blue{color:#345d8d}
+.net-table-chip{width:34px}
+@media(max-width:760px){.net-launchpad,.net-bank-summary,.net-casino-grid{grid-template-columns:1fr}}
+@media(min-width:900px){
+  [data-net-view=used] .net-shop-products,
+  [data-net-view=wholesale] .net-shop-products{grid-template-columns:1fr}
+  :is([data-net-view=used],[data-net-view=wholesale]) .net-part{
+    grid-template-columns:102px minmax(0,1fr) minmax(180px,auto);grid-template-rows:auto;align-items:center
+  }
+  :is([data-net-view=used],[data-net-view=wholesale]) .net-part .part-art{height:56px}
+  :is([data-net-view=used],[data-net-view=wholesale]) .net-part-buy{border-top:0;padding-top:0}
+  [data-net-view=wholesale] .net-part{grid-template-columns:74px minmax(0,1fr) minmax(205px,auto)}
+  [data-net-view=wholesale] .net-part .part-art{height:44px}
+}
+[data-net-view=wholesale] .net-part-buy .net-primary{white-space:nowrap}
+.net-launchpad section.net-card+section.net-card{margin-top:0}
